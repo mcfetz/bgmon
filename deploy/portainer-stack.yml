@@ -137,6 +137,11 @@ services:
       - /mnt/glusterfs_docker_share/volumes/bgmon_models:/data/ml_models
     networks:
       - bgmon
+    # Der Scheduler laeuft ohne HTTP: der Healthcheck aus dem Image (curl auf 5000) schluege
+    # dauerhaft fehl und Swarm wuerde ihn im Kreis neu starten (SIGTERM → "Shutting down
+    # scheduler..." alle paar Sekunden). Der alte Service lief mit Test: ["NONE"].
+    healthcheck:
+      disable: true
     deploy:
       replicas: 1
       placement:
