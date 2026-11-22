@@ -30,31 +30,35 @@ jobs:
 
       # Kein actions/setup-python: dessen CPython bricht auf aelteren CPUs mit
       # "CPU ISA level is lower than required" ab. Das Job-Image bringt python3 mit.
+      #
+      # Das venv liegt in backend/ wie bei Daniel lokal: ty sucht die Umgebung im
+      # Arbeitsverzeichnis, ein venv eine Ebene hoeher ignoriert es und raet auf die
+      # System-Python (dann "Cannot resolve imported module flask/apscheduler").
       - name: Abhaengigkeiten
         working-directory: ./backend
         run: |
           set -euo pipefail
-          python3 -m venv ../.venv || {
+          python3 -m venv .venv || {
             apt-get update -qq && apt-get install -y -qq python3-venv
-            python3 -m venv ../.venv
+            python3 -m venv .venv
           }
-          ../.venv/bin/pip install -q --upgrade pip
-          ../.venv/bin/pip install -q -e ".[dev]"
+          .venv/bin/pip install -q --upgrade pip
+          .venv/bin/pip install -q -e ".[dev]"
 
       - name: Ruff
         working-directory: ./backend
-        run: ../.venv/bin/ruff check .
+        run: .venv/bin/ruff check .
 
       - name: ty
         working-directory: ./backend
-        run: ../.venv/bin/ty check .
+        run: .venv/bin/ty check .
 
       - name: Tests
         working-directory: ./backend
         env:
           BGMON_DATABASE_URL: postgresql://bgmon:bgmon@postgres:5432/bgmon_test
           BGMON_SECRET_KEY: test-secret
-        run: ../.venv/bin/python -m pytest tests/ -q --tb=short
+        run: .venv/bin/python -m pytest tests/ -q --tb=short
 
   frontend:
     runs-on: ubuntu-latest
