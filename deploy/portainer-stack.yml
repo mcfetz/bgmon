@@ -1,0 +1,150 @@
+# Portainer-Stack fuer bgmon (App, Scheduler, Postgres).
+#
+# Vorher waren das drei von Hand angelegte Swarm-Services, und die GitHub-CI brauchte **zwei**
+# Service-Webhooks (App und Scheduler), um sie zu aktualisieren. Jetzt baut die Gitea-Pipeline ein
+# Image und deploy/deploy.py aktualisiert diesen einen Stack — App und Scheduler teilen sich das
+# Image, beide rollen zusammen aus.
+#
+# Der Stack beschreibt den **laufenden** Stand, nicht das alte docker-compose.swarm.yml im Repo
+# (dort stecken drei App-Replicas, Redis und Traefik; im Cluster laeuft davon nichts).
+#
+# Daten liegen auf dem GlusterFS-Share (bgmon-db, bgmon_models), damit der Redeploy nichts
+# anfasst. Postgres ist auf 18 gepinnt: der Dienst lief auf `postgres:latest`, was nach 18.6
+# aufgeloest hat — ein ungepinntes latest kann beim naechsten Pull eine Major-Version und damit
+# das Datenverzeichnis zerstoeren.
+#
+# Die Werte hinter ${...} liegen als Umgebungsvariablen im Portainer-Stack.
+version: "3.9"
+
+services:
+  bgmon-db:
+    image: postgres:18
+    environment:
+      PGDATA: ${PGDATA}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - /mnt/glusterfs_docker_share/volumes/bgmon-db/:/var/lib/postgresql/
+    ports:
+      - target: 5432
+        published: 5433
+        protocol: tcp
+        mode: ingress
+    networks:
+      - bgmon
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.app.bgmon == 1
+      restart_policy:
+        condition: any
+
+  bgmon-app:
+    image: git.familie-heise.de/daniel/bgmon:latest
+    command:
+      - sh
+      - -c
+      - flask --app bgmon_api.app db upgrade && gunicorn -c gunicorn.conf.py bgmon_api.app:app
+    environment:
+      BGMON_DATABASE_URL: ${BGMON_DATABASE_URL}
+      BGMON_SECRET_KEY: ${BGMON_SECRET_KEY}
+      BGMON_PUBLIC_BASE_URL: ${BGMON_PUBLIC_BASE_URL}
+      BGMON_BOOTSTRAP_ADMIN_EMAIL: ${BGMON_BOOTSTRAP_ADMIN_EMAIL}
+      BGMON_BOOTSTRAP_ADMIN_PASSWORD: ${BGMON_BOOTSTRAP_ADMIN_PASSWORD}
+      BGMON_LIBRE_EMAIL: ${BGMON_LIBRE_EMAIL}
+      BGMON_LIBRE_PASSWORD: ${BGMON_LIBRE_PASSWORD}
+      BGMON_LIBRE_REGION: ${BGMON_LIBRE_REGION}
+      BGMON_TWILIO_ACCOUNT_SID: ${BGMON_TWILIO_ACCOUNT_SID}
+      BGMON_TWILIO_AUTH_TOKEN: ${BGMON_TWILIO_AUTH_TOKEN}
+      BGMON_TWILIO_FROM_NUMBER: ${BGMON_TWILIO_FROM_NUMBER}
+      BGMON_TWILIO_NUMBERS: ${BGMON_TWILIO_NUMBERS}
+      BGMON_TWILIO_RETRY_COUNT: ${BGMON_TWILIO_RETRY_COUNT}
+      BGMON_TWILIO_RETRY_DELAY_S: ${BGMON_TWILIO_RETRY_DELAY_S}
+      BGMON_LLM_BASE_URL: ${BGMON_LLM_BASE_URL}
+      BGMON_LLM_API_KEY: ${BGMON_LLM_API_KEY}
+      BGMON_LLM_MODEL: ${BGMON_LLM_MODEL}
+      BGMON_ML_ENABLED: ${BGMON_ML_ENABLED}
+      BGMON_ML_MODEL_PATH: ${BGMON_ML_MODEL_PATH}
+      BGMON_ML_HORIZONS: ${BGMON_ML_HORIZONS}
+      BGMON_LEASE_TTL_S: ${BGMON_LEASE_TTL_S}
+      BGMON_LEADER_RENEW_S: ${BGMON_LEADER_RENEW_S}
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_SUBJECT: ${VAPID_SUBJECT}
+    volumes:
+      - /mnt/glusterfs_docker_share/volumes/bgmon_models:/data/ml_models
+    ports:
+      - target: 5000
+        published: 5002
+        protocol: tcp
+        mode: ingress
+    networks:
+      - bgmon
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 40s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.app.bgmon == 1
+      restart_policy:
+        condition: any
+
+  bgmon-scheduler:
+    image: git.familie-heise.de/daniel/bgmon:latest
+    command:
+      - python
+      - run_scheduler.py
+    environment:
+      BGMON_DATABASE_URL: ${BGMON_DATABASE_URL}
+      BGMON_SECRET_KEY: ${BGMON_SECRET_KEY}
+      BGMON_PUBLIC_BASE_URL: ${BGMON_PUBLIC_BASE_URL}
+      BGMON_BOOTSTRAP_ADMIN_EMAIL: ${BGMON_BOOTSTRAP_ADMIN_EMAIL}
+      BGMON_BOOTSTRAP_ADMIN_PASSWORD: ${BGMON_BOOTSTRAP_ADMIN_PASSWORD}
+      BGMON_LIBRE_EMAIL: ${BGMON_LIBRE_EMAIL}
+      BGMON_LIBRE_PASSWORD: ${BGMON_LIBRE_PASSWORD}
+      BGMON_LIBRE_REGION: ${BGMON_LIBRE_REGION}
+      BGMON_TWILIO_ACCOUNT_SID: ${BGMON_TWILIO_ACCOUNT_SID}
+      BGMON_TWILIO_AUTH_TOKEN: ${BGMON_TWILIO_AUTH_TOKEN}
+      BGMON_TWILIO_FROM_NUMBER: ${BGMON_TWILIO_FROM_NUMBER}
+      BGMON_TWILIO_NUMBERS: ${BGMON_TWILIO_NUMBERS}
+      BGMON_TWILIO_RETRY_COUNT: ${BGMON_TWILIO_RETRY_COUNT}
+      BGMON_TWILIO_RETRY_DELAY_S: ${BGMON_TWILIO_RETRY_DELAY_S}
+      BGMON_LLM_BASE_URL: ${BGMON_LLM_BASE_URL}
+      BGMON_LLM_API_KEY: ${BGMON_LLM_API_KEY}
+      BGMON_LLM_MODEL: ${BGMON_LLM_MODEL}
+      BGMON_ML_ENABLED: ${BGMON_ML_ENABLED}
+      BGMON_ML_MODEL_PATH: ${BGMON_ML_MODEL_PATH}
+      BGMON_ML_HORIZONS: ${BGMON_ML_HORIZONS}
+      BGMON_LEASE_TTL_S: ${BGMON_LEASE_TTL_S}
+      BGMON_LEADER_RENEW_S: ${BGMON_LEADER_RENEW_S}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_SUBJECT: ${VAPID_SUBJECT}
+    volumes:
+      - /mnt/glusterfs_docker_share/volumes/bgmon_models:/data/ml_models
+    networks:
+      - bgmon
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.app.bgmon == 1
+      restart_policy:
+        condition: any
+
+networks:
+  bgmon:
+    external: true
