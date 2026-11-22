@@ -61,8 +61,10 @@ jobs:
           if [ -z "$ready" ]; then
             echo "Test-DB wurde nicht bereit:"; docker logs bgmon-ci-db | tail -20; exit 1
           fi
-          gw="$(ip route show default | awk '{print $3; exit}')"
-          if [ -z "$gw" ]; then echo "Kein Default-Gateway gefunden"; exit 1; fi
+          gw_hex="$(awk '$2=="00000000" {print $3; exit}' /proc/net/route)"
+          if [ -z "$gw_hex" ]; then echo "Kein Default-Gateway in /proc/net/route"; cat /proc/net/route; exit 1; fi
+          # Das Gateway steht little-endian in Hex — Byte-Reihenfolge umdrehen (bash rechnet 0x… selbst).
+          gw="$(( 0x${gw_hex:6:2} )).$(( 0x${gw_hex:4:2} )).$(( 0x${gw_hex:2:2} )).$(( 0x${gw_hex:0:2} ))"
           echo "Test-DB erreichbar ueber $gw:5599"
           BGMON_DATABASE_URL="postgresql://bgmon:bgmon@${gw}:5599/bgmon_test" \
             BGMON_SECRET_KEY="test-secret" \
