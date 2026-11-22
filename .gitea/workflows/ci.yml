@@ -38,29 +38,33 @@ jobs:
         run: .venv/bin/ty check .
 
       # Die Backend-Tests brauchen eine echte Postgres (Migrationen + SQLAlchemy).
-      # `services:` im Workflow funktioniert im act_runner nicht: der Container startet, ist
-      # aber im Job nicht auflösbar. Deshalb wird die Test-DB hier selbst gestartet, im selben
-      # Docker-Netz wie der Job, und ueber ihre IP angesprochen.
+      # `services:` im Workflow startet der act_runner zwar, der Container ist im Job aber nicht
+      # aufloesbar; auch der Job-Container selbst laesst sich per Hostname nicht inspizieren
+      # (kein NetworkSettings-Key). Deshalb laeuft die Test-DB im Host-Netz auf einem eigenen
+      # Port und wird ueber das Gateway des Job-Containers angesprochen — ausgehender Verkehr
+      # zum Host ist erlaubt, Netz-zu-Netz zwischen Bridges nicht.
       - name: Tests
         working-directory: ./backend
         run: |
           set -euo pipefail
-          host_container="$(cat /etc/hostname)"
-          net="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$host_container")"
-          echo "Job-Container $host_container im Netz $net"
           docker rm -f bgmon-ci-db >/dev/null 2>&1 || true
-          docker run -d --name bgmon-ci-db --network "$net" \
-            -e POSTGRES_DB=bgmon_test -e POSTGRES_USER=bgmon -e POSTGRES_PASSWORD=bgmon \
-            postgres:18 >/dev/null
-          for _ in $(seq 1 40); do
-            if docker exec bgmon-ci-db pg_isready -U bgmon -d bgmon_test >/dev/null 2>&1; then
-              echo "Test-DB bereit"; break
+          docker run -d --name bgmon-ci-db --network host \
+            -e PGPORT=5599 -e POSTGRES_DB=bgmon_test -e POSTGRES_USER=bgmon \
+            -e POSTGRES_PASSWORD=bgmon postgres:18 >/dev/null
+          ready=""
+          for _ in $(seq 1 45); do
+            if docker exec bgmon-ci-db pg_isready -p 5599 -U bgmon -d bgmon_test >/dev/null 2>&1; then
+              ready="ja"; break
             fi
             sleep 2
           done
-          ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' bgmon-ci-db)"
-          echo "Test-DB unter $ip"
-          BGMON_DATABASE_URL="postgresql://bgmon:bgmon@${ip}:5432/bgmon_test" \
+          if [ -z "$ready" ]; then
+            echo "Test-DB wurde nicht bereit:"; docker logs bgmon-ci-db | tail -20; exit 1
+          fi
+          gw="$(ip route show default | awk '{print $3; exit}')"
+          if [ -z "$gw" ]; then echo "Kein Default-Gateway gefunden"; exit 1; fi
+          echo "Test-DB erreichbar ueber $gw:5599"
+          BGMON_DATABASE_URL="postgresql://bgmon:bgmon@${gw}:5599/bgmon_test" \
             BGMON_SECRET_KEY="test-secret" \
             .venv/bin/python -m pytest tests/ -q --tb=short
           docker rm -f bgmon-ci-db >/dev/null 2>&1 || true
