@@ -48,9 +48,11 @@ jobs:
         run: |
           set -euo pipefail
           docker rm -f bgmon-ci-db >/dev/null 2>&1 || true
+          # listen_addresses explizit oeffnen: das Image setzt 'localhost', dann ist die DB
+          # zwar per Socket (pg_isready) erreichbar, aber nicht ueber das Gateway.
           docker run -d --name bgmon-ci-db --network host \
             -e PGPORT=5599 -e POSTGRES_DB=bgmon_test -e POSTGRES_USER=bgmon \
-            -e POSTGRES_PASSWORD=bgmon postgres:18 >/dev/null
+            -e POSTGRES_PASSWORD=bgmon postgres:18 -c "listen_addresses=*" >/dev/null
           ready=""
           for _ in $(seq 1 45); do
             if docker exec bgmon-ci-db pg_isready -p 5599 -U bgmon -d bgmon_test >/dev/null 2>&1; then
