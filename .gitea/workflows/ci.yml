@@ -9,22 +9,6 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    # Die Backend-Tests brauchen eine echte Postgres (Migrations + SQLAlchemy). Wie in der
-    # alten GitHub-CI als Service-Container, nur mit eigenem Port.
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_DB: bgmon_test
-          POSTGRES_USER: bgmon
-          POSTGRES_PASSWORD: bgmon
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
     steps:
       - uses: actions/checkout@v4
 
@@ -53,12 +37,33 @@ jobs:
         working-directory: ./backend
         run: .venv/bin/ty check .
 
+      # Die Backend-Tests brauchen eine echte Postgres (Migrationen + SQLAlchemy).
+      # `services:` im Workflow funktioniert im act_runner nicht: der Container startet, ist
+      # aber im Job nicht auflösbar. Deshalb wird die Test-DB hier selbst gestartet, im selben
+      # Docker-Netz wie der Job, und ueber ihre IP angesprochen.
       - name: Tests
         working-directory: ./backend
-        env:
-          BGMON_DATABASE_URL: postgresql://bgmon:bgmon@postgres:5432/bgmon_test
-          BGMON_SECRET_KEY: test-secret
-        run: .venv/bin/python -m pytest tests/ -q --tb=short
+        run: |
+          set -euo pipefail
+          host_container="$(cat /etc/hostname)"
+          net="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$host_container")"
+          echo "Job-Container $host_container im Netz $net"
+          docker rm -f bgmon-ci-db >/dev/null 2>&1 || true
+          docker run -d --name bgmon-ci-db --network "$net" \
+            -e POSTGRES_DB=bgmon_test -e POSTGRES_USER=bgmon -e POSTGRES_PASSWORD=bgmon \
+            postgres:18 >/dev/null
+          for _ in $(seq 1 40); do
+            if docker exec bgmon-ci-db pg_isready -U bgmon -d bgmon_test >/dev/null 2>&1; then
+              echo "Test-DB bereit"; break
+            fi
+            sleep 2
+          done
+          ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' bgmon-ci-db)"
+          echo "Test-DB unter $ip"
+          BGMON_DATABASE_URL="postgresql://bgmon:bgmon@${ip}:5432/bgmon_test" \
+            BGMON_SECRET_KEY="test-secret" \
+            .venv/bin/python -m pytest tests/ -q --tb=short
+          docker rm -f bgmon-ci-db >/dev/null 2>&1 || true
 
   frontend:
     runs-on: ubuntu-latest
