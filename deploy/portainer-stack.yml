@@ -91,7 +91,10 @@ services:
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost:5000/health"]
       interval: 30s
-      timeout: 8s
+      # 30s statt 8s: unter Last brauchte /health am 20./23.11. mehr als das Timeout und Swarm
+      # hat den Container als unhealthy gekillt (exit 137, am 20.11. achtmal in 5 h). Ein
+      # langsamer Health-Response ist kein toter Prozess — Retries 3 x 30s fangen das ab.
+      timeout: 30s
       retries: 3
       start_period: 40s
     deploy:
