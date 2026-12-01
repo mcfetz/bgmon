@@ -37,7 +37,7 @@
 		"cookie": "^2.0.2"
 	},
 	"overrides": {
-		"minimatch": "^11.0.4"
+		"minimatch": "^11.0.10"
 	},
 	"imports": {
 		"#lib": "./src/lib/index.js",
