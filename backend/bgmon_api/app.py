@@ -118,6 +118,23 @@ def _prediction_job() -> None:
     snapshot("prediction", "after")
 
 
+def _prediction_retention_job() -> None:
+    """Delete prediction runs past the retention window (runs in scheduler)."""
+    from bgmon_api.thread_tracer import snapshot
+    snapshot("prediction_retention", "before")
+    global leader
+    if leader is not None and leader.is_leader and _app is not None:
+        with _app.app_context():
+            try:
+                from bgmon_api.services.retention import delete_old_prediction_runs
+                delete_old_prediction_runs(Config.PREDICTION_RETENTION_DAYS)
+            except Exception:
+                logger.exception("prediction retention failed")
+            finally:
+                db.session.remove()
+    snapshot("prediction_retention", "after")
+
+
 def create_app(config_class: type[Config] = Config) -> Flask:
     """Create and configure the Flask application."""
     global leader, scheduler, _app
@@ -234,6 +251,14 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         "interval",
         minutes=5,
         id="prediction",
+        max_instances=1,
+    )
+    scheduler.add_job(
+        _prediction_retention_job,
+        "cron",
+        hour=4,
+        minute=15,
+        id="prediction_retention",
         max_instances=1,
     )
 

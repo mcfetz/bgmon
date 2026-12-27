@@ -135,6 +135,10 @@ class Config:
 
     LEASE_TTL_S = int(os.getenv("BGMON_LEASE_TTL_S", "30"))
     LEADER_RENEW_S = int(os.getenv("BGMON_LEADER_RENEW_S", "10"))
+    # Retention for stored predictions: runs older than this many days are
+    # deleted by the daily cleanup job (their points follow via ON DELETE
+    # CASCADE). 0 or negative disables the cleanup.
+    PREDICTION_RETENTION_DAYS: int = _get_int("BGMON_PREDICTION_RETENTION_DAYS", 90)
     SCHEDULER_ENABLED = os.getenv("BGMON_DISABLE_SCHEDULER", "").lower() not in {
         "1",
         "true",
