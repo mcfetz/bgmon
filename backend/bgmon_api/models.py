@@ -914,8 +914,10 @@ class PredictionPoint(db.Model):
     __tablename__ = "prediction_points"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # run_id has no dedicated index: the unique constraint on (run_id, timestamp)
+    # already serves run_id lookups (leading column).
     run_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("prediction_runs.id", ondelete="CASCADE"), nullable=False, index=True
+        Integer, ForeignKey("prediction_runs.id", ondelete="CASCADE"), nullable=False
     )
     timestamp: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
