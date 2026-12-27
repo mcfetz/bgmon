@@ -1009,6 +1009,25 @@ def check_and_log_badges() -> None:
             db.session.add(entry)
 
 
+def _number_or_zero(value: Any) -> float:
+    """Coerce a JSON value to a float, treating missing/null/""/junk as 0.
+
+    ``data.get(key, 0)`` only defaults when the key is missing; a cleared
+    frontend field sends ``null`` and ``None > 0`` raised TypeError -> HTTP 500
+    in predict/simulate (bgmon 14.12.2026).
+    """
+    if value is None:
+        return 0.0
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip() or 0)
+        except ValueError:
+            return 0.0
+    return 0.0
+
+
 @dashboard_bp.route("/predict/simulate", methods=["POST"])
 def predict_simulate() -> FlaskResponse | tuple[FlaskResponse, HTTPStatus]:
     user = get_current_user()
@@ -1016,8 +1035,8 @@ def predict_simulate() -> FlaskResponse | tuple[FlaskResponse, HTTPStatus]:
         return jsonify(user[0]), user[1]
 
     data = request.get_json(silent=True) or {}
-    carbs_ke = data.get("carbs_ke", 0)
-    insulin_units = data.get("insulin_units", 0)
+    carbs_ke = _number_or_zero(data.get("carbs_ke"))
+    insulin_units = _number_or_zero(data.get("insulin_units"))
 
     patient = User.query.filter_by(role=UserRole.PATIENT).first()
     if not patient:
