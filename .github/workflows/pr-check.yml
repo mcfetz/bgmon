@@ -1,0 +1,75 @@
+name: PR-Check
+
+# Nur PR-Pruefung auf GitHub (Daniel oeffnet PRs und Dependabot laeuft hier).
+# Gebaut und deployt wird ausschliesslich in Gitea (.gitea/workflows/ci.yml +
+# docker.yml) — kein Push-Trigger, kein Deploy, keine Secrets.
+#
+# Rolle: das Gate, das die Merge-Routine fuer Dependabot-PRs braucht (gruene
+# Checks vor dem Squash-Merge). Inhaltlich dieselben Gates wie die Gitea-CI
+# (Ruff, ty, Frontend-Typpruefung und -Tests) plus der Frontend-Build, den
+# sonst erst docker.yml in Gitea faehrt.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./backend
+    steps:
+      - uses: actions/checkout@v7
+
+      # Kein actions/setup-python: das Job-Image bringt python3 mit (dieselbe
+      # Loesung wie in .gitea/workflows/ci.yml, erspart den ISA-Fehler von
+      # setup-python). Das venv liegt in backend/, damit ty die Umgebung im
+      # Arbeitsverzeichnis findet.
+      - name: Abhaengigkeiten
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/pip install -q --upgrade pip
+          .venv/bin/pip install -q -e ".[dev]"
+
+      - name: Ruff
+        run: .venv/bin/ruff check .
+
+      - name: ty
+        run: .venv/bin/ty check .
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Abhaengigkeiten
+        run: npm ci
+
+      - name: Lint (nicht blockierend)
+        continue-on-error: true
+        run: npm run lint
+
+      - name: Typpruefung
+        run: npm run check
+
+      - name: Tests
+        run: npm run test
+
+      - name: Build
+        run: npm run build
