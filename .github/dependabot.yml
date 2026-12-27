@@ -14,6 +14,14 @@ updates:
     labels:
       - "dependencies"
       - "frontend"
+    ignore:
+      # TypeScript 7 braucht auf dem Frontend noch Vorarbeit: typescript-eslint
+      # 8.77 deklariert peer typescript <6.1.0 (Guard "does not support TS 7.0",
+      # Upstream-Issue #13457) und svelte-check verlangt im TS-7-Modus
+      # contentMappers in der tsconfig. TS-7-PR erst wieder zulassen, wenn
+      # typescript-eslint TS 7 unterstuetzt, dann Ignore-Regel entfernen.
+      - dependency-name: "typescript"
+        versions: [">=7.0.0"]
 
   - package-ecosystem: "pip"
     directory: "/backend"
