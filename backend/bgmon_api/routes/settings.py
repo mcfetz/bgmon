@@ -156,9 +156,12 @@ def _elapsed_since(started_at: object) -> int | None:
     if not isinstance(started_at, str):
         return None
     try:
-        delta = datetime.now(UTC) - datetime.fromisoformat(started_at)
+        started = datetime.fromisoformat(started_at)
     except ValueError:
         return None
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=UTC)
+    delta = datetime.now(UTC) - started
     return max(0, int(delta.total_seconds()))
 
 
