@@ -126,6 +126,7 @@ def _write_fake_artifacts(
     feature_version: str = "f1",
     horizons: tuple[int, ...] = (60, 120),
     target_mode: str | None = None,
+    metrics: list[dict] | None = None,
 ) -> Path:
     """Create minimal 15-feature model artifacts and return manifest path.
 
@@ -165,7 +166,7 @@ def _write_fake_artifacts(
         "sklearn_version": "1.0.0",
         "trained_at": datetime.now(UTC).isoformat(),
         "train_window": {"start": None, "end": None},
-        "metrics": [],
+        "metrics": metrics if metrics is not None else [],
         "model_files": model_files,
     }
     if target_mode is not None:
@@ -487,13 +488,15 @@ class TestPredictSuccess:
                 assert points[i].timestamp > points[i - 1].timestamp
                 assert points[i].timestamp == ctx.reference_time + timedelta(minutes=5 * (i + 1))
 
-            # Each point has a predicted value (can be negative in test — the
-            # prediction value is not validated, only the structure)
-            for point in points:
+            # Flat path (latest_bg == predicted 120): band widens from zero
+            # at "now" to the full ±15 mg/dL fallback at the horizon.
+            for i, point in enumerate(points):
+                frac = (i + 1) / len(points)
+                assert point.predicted_sgv == pytest.approx(120.0)
                 assert point.lower_bound is not None
-                assert point.lower_bound == pytest.approx(point.predicted_sgv - 15.0)
+                assert point.lower_bound == pytest.approx(120.0 - 15.0 * frac, abs=0.1)
                 assert point.upper_bound is not None
-                assert point.upper_bound == pytest.approx(point.predicted_sgv + 15.0)
+                assert point.upper_bound == pytest.approx(120.0 + 15.0 * frac, abs=0.1)
                 assert point.lower_bound < point.upper_bound
 
     def test_delta_target_mode_adds_latest_bg(self, db_session, patient_user):
@@ -518,8 +521,49 @@ class TestPredictSuccess:
                 .filter_by(run_id=result.run_id)
                 .all()
             )
-            # latest_bg in _normal_context() is 120, delta intercept is 10.
-            assert points[0].predicted_sgv == pytest.approx(130.0)
+            points.sort(key=lambda p: p.timestamp)
+            # latest_bg in _normal_context() is 120, delta intercept is 10:
+            # the path interpolates from 120 to 130 over the 12 points.
+            assert points[0].predicted_sgv == pytest.approx(120.0 + 10.0 / 12, abs=0.1)
+            assert points[-1].predicted_sgv == pytest.approx(130.0)
+
+    def test_band_uses_manifest_residual_quantiles(self, db_session, patient_user):
+        """Horizon-specific band from empirical CV residuals in the manifest."""
+        _clear_cache()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model_dir = Path(tmpdir)
+            _write_fake_artifacts(
+                model_dir,
+                horizons=(60,),
+                target_mode="delta",
+                metrics=[{
+                    "horizon_minutes": 60,
+                    "residual_q10": -30.0,
+                    "residual_q90": 25.0,
+                }],
+            )
+            state = _state_for_dir(model_dir, horizons=(60,))
+            with _patch_state(state):
+                result = predict(
+                    user_id=patient_user.id,
+                    feature_context=_normal_context(),
+                    horizon_minutes=60,
+                )
+
+            assert isinstance(result, ReadyOutcome)
+            points = (
+                db_session.query(PredictionPoint)
+                .filter_by(run_id=result.run_id)
+                .order_by(PredictionPoint.timestamp)
+                .all()
+            )
+            # Full band at the horizon: 130 - 30 = 100 .. 130 + 25 = 155
+            assert points[-1].lower_bound == pytest.approx(100.0)
+            assert points[-1].upper_bound == pytest.approx(155.0)
+            # Band starts narrow and widens monotonically
+            widths = [p.upper_bound - p.lower_bound for p in points]
+            assert widths[0] < widths[-1]
+            assert all(b >= a for a, b in zip(widths, widths[1:], strict=False))
 
     def test_120m_prediction_returns_ready_and_24_points(
         self, db_session, patient_user,
