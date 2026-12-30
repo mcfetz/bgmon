@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import click
@@ -38,9 +38,10 @@ def train(_ctx: click.Context, model_dir: str | None) -> None:
     """Train 60m and 120m BG forecast regressors from persisted data.
 
     Walks historical glucose readings and log entries to build feature
-    matrices, trains separate LinearRegression models per horizon with
-    walk-forward cross-validation, and publishes ``joblib`` artifacts
-    plus ``manifest.json`` to the configured model directory.
+    matrices (one sample every 5 minutes), trains separate gradient-boosting
+    models per horizon on the delta target with walk-forward
+    cross-validation, and publishes ``joblib`` artifacts plus
+    ``manifest.json`` to the configured model directory.
 
     Exits with code 1 and a clear message when training data is insufficient.
     """
@@ -166,11 +167,15 @@ def _create_training_log_entry(
 def _collect_training_data():
     """Collect training samples from the database (near-linear throughput).
 
-    Strategy: For each GlucoseReading that has a future reading at exactly
-    the configured horizon offsets (±5 min), build a feature row at the
-    reading's timestamp and record the future SGV as the target.  Persisted
-    GlobalSettings and the most recent BasalRateHistory at or before each
-    reference time are included for richer context.
+    Strategy: walk the GlucoseReadings in time order and keep at most one
+    sample per 5 minutes — the CGM cadence.  Consecutive readings are ~84 s
+    apart and near-identical; training on every reading overweighted stable
+    phases with dozens of duplicate rows per hour.  For each kept sample
+    that has a future reading at the configured horizon offsets (±5 min),
+    build a feature row at the reading's timestamp and record the future
+    SGV as the target.  Persisted GlobalSettings and the most recent
+    BasalRateHistory at or before each reference time are included for
+    richer context.
 
     Context is computed from a *bounded rolling window* (6h) instead of the
     full history.  All features only look back ≤4h, so this produces
@@ -190,6 +195,7 @@ def _collect_training_data():
 
     horizons = Config.ML_HORIZONS
     context_window = timedelta(hours=6)
+    min_sample_gap = timedelta(minutes=5)
 
     # Fetch all readings ordered by timestamp
     readings: list[GlucoseReading] = (
@@ -224,30 +230,15 @@ def _collect_training_data():
     if not readings:
         return TrainingInput()
 
-    # Real sampling cadence (median gap) — drives leakage-safe CV gaps
-    from statistics import median  # noqa: PLC0415
-
-    ts_list = [
-        r.timestamp for r in readings
-        if r.timestamp is not None and r.sgv is not None
-    ]
-    sample_interval_s: float | None = None
-    if len(ts_list) >= 2:
-        diffs = [
-            (t2 - t1).total_seconds()
-            for t1, t2 in zip(ts_list, ts_list[1:], strict=False)
-            if t2 > t1
-        ]
-        if diffs:
-            sample_interval_s = float(median(diffs))
-
-    training_input = TrainingInput(sample_interval_s=sample_interval_s)
+    training_input = TrainingInput()
 
     bg_window: deque[GlucoseReading] = deque()
     log_window: deque[LogEntry] = deque()
     log_idx = 0
     basal_idx = 0
     basal_rate: BasalRateHistory | None = None
+    last_sample_ts: datetime | None = None
+    sample_times: list[datetime] = []
 
     for r in readings:
         if r.timestamp is None or r.sgv is None:
@@ -289,6 +280,13 @@ def _collect_training_data():
             bg_window.popleft()
         bg_window.append(r)
 
+        # Downsample to one training row per 5 minutes (CGM cadence).
+        if (
+            last_sample_ts is not None
+            and ref_time - last_sample_ts < min_sample_gap
+        ):
+            continue
+
         # Look up future targets for all configured horizons
         target_vals: dict[int, float | None] = {}
         all_none = True
@@ -311,6 +309,7 @@ def _collect_training_data():
         if all_none:
             continue
 
+        rows_before = training_input.sample_count
         training_input.add_context(
             ref_time=ref_time,
             targets=target_vals,
@@ -319,6 +318,22 @@ def _collect_training_data():
             basal_rate=basal_rate,
             global_settings=global_settings,
         )
+        if training_input.sample_count > rows_before:
+            last_sample_ts = ref_time
+            sample_times.append(ref_time)
+
+    # Real sampling cadence of the kept rows (median gap) — drives the
+    # leakage-safe CV gaps.
+    from statistics import median  # noqa: PLC0415
+
+    if len(sample_times) >= 2:
+        diffs = [
+            (t2 - t1).total_seconds()
+            for t1, t2 in zip(sample_times, sample_times[1:], strict=False)
+            if t2 > t1
+        ]
+        if diffs:
+            training_input.sample_interval_s = float(median(diffs))
 
     training_input.sample_count  # noqa: B018 — property call for verification
     return training_input

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from json import JSONDecodeError
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from bgmon_api.config import Config, MlRuntimeState
 from bgmon_api.services.feature_builder import (
@@ -32,8 +32,6 @@ from bgmon_api.services.feature_builder import (
 )
 
 if TYPE_CHECKING:
-    import sklearn.linear_model
-
     from bgmon_api.models import PredictionRun
 
 
@@ -117,12 +115,13 @@ class _ModelCache:
     Created once when ``_load_artifacts`` succeeds; never mutated.
     """
 
-    models: dict[int, sklearn.linear_model.LinearRegression]
+    models: dict[int, Any]
     manifest: dict
     model_version: str
     feature_version: str
     model_dir: Path
     horizons: tuple[int, ...]
+    target_mode: str = "absolute"
 
     @classmethod
     def empty(cls) -> _ModelCache:
@@ -134,6 +133,7 @@ class _ModelCache:
             feature_version="",
             model_dir=Path(),
             horizons=(),
+            target_mode="absolute",
         )
 
 
@@ -186,7 +186,7 @@ def _do_load(state: MlRuntimeState) -> _ModelCache:
     manifest = json.loads(manifest_text)
     _validate_manifest_contract(manifest, state)
 
-    models: dict[int, sklearn.linear_model.LinearRegression] = {}
+    models: dict[int, Any] = {}
     for horizon in state.horizons:
         model_path = state.model_dir / manifest["model_files"][f"{horizon}m"]
         models[horizon] = joblib.load(model_path)
@@ -198,6 +198,8 @@ def _do_load(state: MlRuntimeState) -> _ModelCache:
         feature_version=manifest["feature_version"],
         model_dir=state.model_dir,
         horizons=state.horizons,
+        # Older artifacts (no target_mode key) predicted absolute BG.
+        target_mode=str(manifest.get("target_mode", "absolute")),
     )
 
 
@@ -410,13 +412,20 @@ def _generate_and_persist(
     n_points = horizon_minutes // step_minutes
 
     X = np.array([feature_vec], dtype=np.float64)  # noqa: N806
-    y_mean = model.predict(X)[0]  # scalar
+    raw_pred = float(model.predict(X)[0])
 
-    y_mean_raw = round(float(y_mean), 1)
+    if model_cache.target_mode == "delta":
+        # Model predicts the change relative to the latest BG value.
+        latest_idx = canonical_feature_names().index("latest_bg")
+        y_mean = float(feature_vec[latest_idx]) + raw_pred
+    else:
+        y_mean = raw_pred
 
-    # Reject garbage predictions: LinearRegression can predict ≤ 0 when BG
-    # is in steep decline.  Clamping to 20 still creates visible chart spikes
-    # next to healthy values (100+).  Skip persistence entirely.
+    y_mean_raw = round(y_mean, 1)
+
+    # Reject garbage predictions: a model can predict ≤ 0 when BG is in a
+    # steep decline.  Clamping to 20 still creates visible chart spikes next
+    # to healthy values (100+).  Skip persistence entirely.
     if y_mean_raw <= 0:
         _logger().warning(
             "skipping garbage prediction for user=%d horizon=%d: y_mean=%.1f",

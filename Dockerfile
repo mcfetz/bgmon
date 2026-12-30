@@ -47,13 +47,21 @@ ENV BGMON_VERSION=${BGMON_VERSION}
 
 # Runtime libs: libpq5 (shared lib for psycopg2), curl (healthcheck)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpq5 curl \
+    && apt-get install -y --no-install-recommends libpq5 curl libatomic1 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --shell /bin/bash bgmon
 
 # Reuse installed Python packages from the deps stage
 COPY --from=backend-deps /usr/local/lib/python3.14/site-packages /usr/local/lib/python3.14/site-packages
 COPY --from=backend-deps /usr/local/bin /usr/local/bin
+
+# Headless-Chromium fuer den PDF-Bericht (/api/report/pdf). Vor dem Kopieren des
+# Quellcodes, damit dieser Layer bei Code-Aenderungen im Cache bleibt; --with-deps
+# zieht die Systembibliotheken dazu.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod -R a+rX /ms-playwright
 
 # Copy backend source
 COPY --from=backend-deps /app/backend /app/backend

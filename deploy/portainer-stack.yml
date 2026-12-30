@@ -8,8 +8,8 @@
 # Der Stack beschreibt den **laufenden** Stand, nicht das alte docker-compose.swarm.yml im Repo
 # (dort stecken drei App-Replicas, Redis und Traefik; im Cluster laeuft davon nichts).
 #
-# Daten liegen auf dem GlusterFS-Share (bgmon-db, bgmon_models), damit der Redeploy nichts
-# anfasst. Postgres ist auf 18 gepinnt: der Dienst lief auf `postgres:latest`, was nach 18.6
+# Die DB liegt in einem externen lokalen Docker-Volume (bgmon-db-data), die ML-Modelle
+# weiterhin auf dem GlusterFS-Share (bgmon_models) — der Redeploy fasst beides nicht an. Postgres ist auf 18 gepinnt: der Dienst lief auf `postgres:latest`, was nach 18.6
 # aufgeloest hat — ein ungepinntes latest kann beim naechsten Pull eine Major-Version und damit
 # das Datenverzeichnis zerstoeren.
 #
@@ -25,7 +25,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
-      - /mnt/glusterfs_docker_share/volumes/bgmon-db/:/var/lib/postgresql/
+      # Seit 27.12.2026 lokales Docker-Volume statt GlusterFS-Bind-Mount: der
+      # Postgres-Prozess war dort wiederholt mit SIGSEGV (Exit 139) ausgestiegen.
+      # Das Volume wird NICHT vom Stack angelegt (external), damit ein
+      # Stack-Update es nie anfasst.
+      - bgmon-db-data:/var/lib/postgresql/
     ports:
       - target: 5432
         published: 5433
@@ -152,6 +156,10 @@ services:
           - node.labels.app.bgmon == 1
       restart_policy:
         condition: any
+
+volumes:
+  bgmon-db-data:
+    external: true
 
 networks:
   bgmon:

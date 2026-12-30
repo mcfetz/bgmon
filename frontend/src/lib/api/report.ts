@@ -251,11 +251,21 @@ export function reportErrorMessage(payload: unknown, status: number): string {
 	);
 }
 
+export class ReportHttpError extends Error {
+	readonly status: number;
+
+	constructor(message: string, status: number) {
+		super(message);
+		this.name = 'ReportHttpError';
+		this.status = status;
+	}
+}
+
 export async function fetchReport(start: string, end: string): Promise<ReportData> {
 	const resp = await apiFetch(`/api/report?start=${start}&end=${end}`);
 	if (!resp.ok) {
 		const err: unknown = await resp.json().catch(() => null);
-		throw new Error(reportErrorMessage(err, resp.status));
+		throw new ReportHttpError(reportErrorMessage(err, resp.status), resp.status);
 	}
 	return resp.json();
 }
