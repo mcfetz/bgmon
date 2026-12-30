@@ -32,7 +32,10 @@ def render_report_pdf(start: date, end: date, token: str) -> bytes:
     init_script = f"localStorage.setItem('bgmon_token', {json.dumps(token)});"
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(args=["--no-sandbox"])
+            # Container: kein Sandbox-User, und /dev/shm ist mit 64 MB zu klein fuer Chromium.
+            browser = playwright.chromium.launch(
+                args=["--no-sandbox", "--disable-dev-shm-usage"]
+            )
             try:
                 context = browser.new_context()
                 context.add_init_script(init_script)
