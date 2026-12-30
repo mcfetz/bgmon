@@ -3,6 +3,7 @@
 	import ReportView from '#lib/components/report/ReportView.svelte';
 	import { fetchReport, type ReportData } from '#lib/api/report.js';
 	import { defaultBerlinReportDates } from '#lib/utils/reportDates.js';
+	import { printIsUnavailable, readPrintEnvironment } from '#lib/utils/printSupport.js';
 
 	const defaultDates = defaultBerlinReportDates(new Date());
 	let start = $state<string>(defaultDates.start);
@@ -34,7 +35,15 @@
 		loading = false;
 	}
 
+	let printHint = $state(false);
+
 	function handlePrint() {
+		// In der iOS-Home-Screen-App ist window.print() ein No-Op - dort Hinweis statt totem Button.
+		if (printIsUnavailable(readPrintEnvironment())) {
+			printHint = true;
+			return;
+		}
+		printHint = false;
 		window.print();
 	}
 
@@ -73,6 +82,12 @@
 {#if report}
 	<div class="report-print-controls no-print">
 		<button class="btn-print" onclick={handlePrint}>Drucken / PDF</button>
+		{#if printHint}
+			<p class="print-hint" role="status">
+				Drucken ist in der iOS-Home-Screen-App nicht verfügbar (Safari-Funktion). Öffne
+				bgmon.familie-heise.de/report in Safari und tippe dort auf „Drucken / PDF“.
+			</p>
+		{/if}
 	</div>
 	<ReportView {report} />
 {:else if !loading && !error}
@@ -152,6 +167,17 @@
 		text-align: right;
 		max-width: 1200px;
 		margin: 0 auto;
+	}
+
+	.print-hint {
+		margin: 0.5rem 0 0;
+		padding: 0.6rem 0.9rem;
+		background: #fef3c7;
+		color: #78350f;
+		border-radius: 6px;
+		font-size: 0.9rem;
+		line-height: 1.4;
+		text-align: left;
 	}
 
 	.error {
