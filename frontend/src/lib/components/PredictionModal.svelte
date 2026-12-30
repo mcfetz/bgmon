@@ -48,7 +48,7 @@
 
 			<h2>BG-Prognose</h2>
 			<p class="subtitle">
-				Lineare Regression aus {lastBg != null ? `${lastBg} mg/dL` : 'historischen Daten'}
+				Prognose aus {lastBg != null ? `${lastBg} mg/dL` : 'historischen Daten'}
 				seit {lastBgTime ? formatTime(lastBgTime) : '—'}
 			</p>
 
@@ -104,11 +104,12 @@
 			<div class="disclaimer">
 				<strong>⚠️ Experimentell</strong>
 				<p>
-					Die Prognose basiert auf einem statistischen Modell (LinearRegression) und ersetzt keine
-					medizinische Beratung. Die Vorhersage berücksichtigt aktuelle BG-Werte, Kohlenhydrate und
-					Insulin der letzten Stunden — aber nicht ob gerade gegessen oder gespritzt wird. Ein MAE
-					(mittlere Abweichung) von z. B. 46 mg/dL bedeutet, dass der tatsächliche Wert im Schnitt
-					46 mg/dL von der Vorhersage abweicht.
+					Die Prognose basiert auf einem statistischen Modell (Gradient Boosting) und ersetzt keine
+					medizinische Beratung. Die Vorhersage berücksichtigt den BG-Verlauf sowie Kohlenhydrate
+					und Insulin der letzten Stunden inklusive Wirkdauer — aber keine Ereignisse, die nicht
+					geloggt sind (z. B. gerade Gegessenes oder gespritztes Insulin). Das Band zeigt das
+					10.–90. Perzentil der bisherigen Prognosefehler je Horizont. Der MAE (mittlere Abweichung)
+					bedeutet: der tatsächliche Wert weicht im Schnitt um diesen Betrag von der Vorhersage ab.
 				</p>
 			</div>
 		</div>
