@@ -48,6 +48,11 @@ Ausgabe:
 
 Die MAE wird auf absoluten Werten gemessen (Delta-Vorhersage + letzter BG), damit sie direkt mit der Persistenz-Baseline vergleichbar ist.
 
+## Prognose-Punkte und Band
+
+- Die Prognose wird als **Pfad** gespeichert: linear vom letzten BG (`latest_bg`) zum vorhergesagten Wert am Horizont, in 5-Minuten-Schritten.
+- Das Konfidenzband kommt aus den **empirischen CV-Residuen** je Horizont (`residual_q10`/`residual_q90` im Manifest) und wächst vom Nullpunkt am Referenzzeitpunkt bis zum vollen Intervall am Horizont. Alte Manifeste ohne diese Felder fallen auf ±15 mg/dL zurück.
+
 **Wann neu trainieren?** Nach 1–2 Wochen neuen Daten, nach Settings-Änderungen (KE-Faktor, Korrekturfaktor), oder einfach regelmäßig per Cron.
 
 ## Modell evaluieren

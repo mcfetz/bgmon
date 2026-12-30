@@ -443,19 +443,44 @@ def _generate_and_persist(
     db.session.add(run)
     db.session.flush()  # get run.id
 
-    clamped_sgv = max(20.0, y_mean_raw)
+    # Trajectory from the latest BG now to the predicted value at the
+    # horizon (linear interpolation), with a confidence band from the
+    # empirical CV residuals that widens from zero at "now" to the full
+    # horizon-specific interval at the end.
+    latest_idx = canonical_feature_names().index("latest_bg")
+    start_sgv = float(feature_vec[latest_idx])
+    q10, q90 = _residual_quantiles(model_cache.manifest, horizon_minutes)
+
     for i in range(n_points):
+        frac = (i + 1) / n_points
+        value = start_sgv + (y_mean_raw - start_sgv) * frac
         point_ts = context_end_at + timedelta(minutes=step_minutes * (i + 1))
         point = PredictionPoint()
         point.run_id = run.id
         point.timestamp = point_ts
-        point.predicted_sgv = clamped_sgv
-        point.lower_bound = max(0.0, y_mean_raw - 15.0)
-        point.upper_bound = max(20.0, y_mean_raw + 15.0)
+        point.predicted_sgv = max(20.0, round(value, 1))
+        point.lower_bound = max(0.0, round(value + q10 * frac, 1))
+        point.upper_bound = max(20.0, round(value + q90 * frac, 1))
         db.session.add(point)
 
     db.session.commit()
     return run.id
+
+
+def _residual_quantiles(manifest: dict, horizon_minutes: int) -> tuple[float, float]:
+    """Return the signed residual band (q10, q90) for *horizon_minutes*.
+
+    Reads the empirical CV residual quantiles from the manifest metrics.
+    Artifacts without them (older manifests) fall back to ±15 mg/dL.
+    """
+    for metric in manifest.get("metrics", []) or []:
+        if metric.get("horizon_minutes") != horizon_minutes:
+            continue
+        q10 = metric.get("residual_q10")
+        q90 = metric.get("residual_q90")
+        if q10 is not None and q90 is not None:
+            return float(q10), float(q90)
+    return -15.0, 15.0
 
 
 # ── manual cache invalidation (for testing) ──────────────────────────────

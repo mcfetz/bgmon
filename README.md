@@ -112,7 +112,7 @@ verfügbar (Admin-only, asynchron mit Fortschrittsbalken, Phase, Laufzeit und Re
 gestellt — inklusive Anteil tatsächlich bewertbarer Punkte und Urteil zur Belastbarkeit.
 Versionen werden nur über den Zeitraum verglichen, in dem beide aktiv waren.
 
-**Anzeige**: Im Dashboard erscheinen farbige Prognose-Linien im GlucoseGraph
+**Anzeige**: Die Prognose ist ein Pfad vom letzten Messwert zum vorhergesagten Wert am Horizont; das Band wächst aus den empirischen CV-Residuen (10.–90. Perzentil) je Horizont. Im Dashboard erscheinen farbige Prognose-Linien im GlucoseGraph
 (Blau = 30 min, Lila = 60 min, Orange = 120 min) mit Konfidenzbändern, sowie Prognose-Karten
 in der StatsCard. Ein **Filter-Popup** (🔍) erlaubt das Ein-/Ausblenden historischer Prognose-Linien
 zur Qualitätskontrolle („wie gut war die Vorhersage von vor 2 Stunden?").

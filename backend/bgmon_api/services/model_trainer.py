@@ -59,6 +59,10 @@ class HorizonMetrics:
     model_mae: float
     n_splits: int
     n_samples: int
+    # Empirical residual quantiles (signed: actual - predicted) from the CV
+    # folds.  The predictor uses them as a horizon-specific confidence band.
+    residual_q10: float = -15.0
+    residual_q90: float = 15.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -356,6 +360,7 @@ class ModelTrainer:
 
         model_maes: list[float] = []
         baseline_maes: list[float] = []
+        residuals: list[np.ndarray] = []
         split_count = 0
 
         for train_end, test_start, end in splits:
@@ -368,10 +373,17 @@ class ModelTrainer:
             model.fit(X_train, y_train - X_train[:, 0])
             y_pred = latest_test + model.predict(X_test)
             model_maes.append(mean_absolute_error(y_test, y_pred))
+            residuals.append(y_test - y_pred)
 
             baseline_maes.append(mean_absolute_error(y_test, latest_test))
 
             split_count += 1
+
+        if residuals:
+            all_residuals = np.concatenate(residuals)
+            q10, q90 = np.percentile(all_residuals, [10, 90])
+        else:
+            q10, q90 = -15.0, 15.0
 
         return HorizonMetrics(
             horizon_minutes=horizon_minutes,
@@ -379,4 +391,6 @@ class ModelTrainer:
             model_mae=float(np.mean(model_maes)),
             n_splits=split_count,
             n_samples=len(feat),
+            residual_q10=float(q10),
+            residual_q90=float(q90),
         )

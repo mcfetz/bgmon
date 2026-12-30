@@ -376,6 +376,8 @@ class TestManifestShape:
 
         assert manifest["target_mode"] == "delta"
         assert manifest["feature_version"] == "f2"
+        for metric in manifest["metrics"]:
+            assert metric["residual_q10"] < metric["residual_q90"]
 
     def test_manifest_sklearn_version_is_string(self, tmp_path: Path):
         """Given: published manifest → Then: sklearn_version is non-empty string."""
