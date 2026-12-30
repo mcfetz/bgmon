@@ -1,7 +1,14 @@
-"""Feature engineering for BG prediction v1.
+"""Feature engineering for BG prediction v2.
 
 Builds tabular features from GlucoseReading, LogEntry, BasalRateHistory,
 GlobalSettings, and time-of-day signals for a forecast target horizon.
+
+v2 replaces the patient-constant settings columns (basal rate, action hours,
+correction factor — zero variance within one patient) and the raw 2h/4h sums
+with time-aware treatment features: exponentially decaying active carbs,
+linearly decaying active insulin, recent 30-minute sums and minutes since the
+last carb/insulin entry.  The BG block gains a slope-change (acceleration)
+term.
 
 The module uses deterministic window-based aggregation. It never touches the
 database directly — callers pass in-memory model instances.
@@ -75,13 +82,13 @@ _FEATURE_NAMES: tuple[str, ...] = (
     "bg_mean_120m",
     "bg_slope_30m_per_min",
     "bg_slope_60m_per_min",
-    "carbs_sum_2h",
-    "carbs_sum_4h",
-    "insulin_sum_2h",
-    "insulin_sum_4h",
-    "basal_rate_u_h",
-    "insulin_action_hours",
-    "correction_factor",
+    "bg_slope_change_per_min",
+    "carbs_active",
+    "carbs_recent_30m",
+    "minutes_since_last_carb",
+    "insulin_active",
+    "insulin_recent_30m",
+    "minutes_since_last_insulin",
     "hour_sin",
     "hour_cos",
 )
@@ -106,13 +113,13 @@ class _FeatureRow:
     bg_mean_120m: float
     bg_slope_30m_per_min: float
     bg_slope_60m_per_min: float
-    carbs_sum_2h: float
-    carbs_sum_4h: float
-    insulin_sum_2h: float
-    insulin_sum_4h: float
-    basal_rate_u_h: float
-    insulin_action_hours: float
-    correction_factor: float
+    bg_slope_change_per_min: float
+    carbs_active: float
+    carbs_recent_30m: float
+    minutes_since_last_carb: float
+    insulin_active: float
+    insulin_recent_30m: float
+    minutes_since_last_insulin: float
     hour_sin: float
     hour_cos: float
 
@@ -125,13 +132,13 @@ class _FeatureRow:
             self.bg_mean_120m,
             self.bg_slope_30m_per_min,
             self.bg_slope_60m_per_min,
-            self.carbs_sum_2h,
-            self.carbs_sum_4h,
-            self.insulin_sum_2h,
-            self.insulin_sum_4h,
-            self.basal_rate_u_h,
-            self.insulin_action_hours,
-            self.correction_factor,
+            self.bg_slope_change_per_min,
+            self.carbs_active,
+            self.carbs_recent_30m,
+            self.minutes_since_last_carb,
+            self.insulin_active,
+            self.insulin_recent_30m,
+            self.minutes_since_last_insulin,
             self.hour_sin,
             self.hour_cos,
         ]
@@ -142,6 +149,7 @@ class _FeatureRow:
 
 
 # ── builder ────────────────────────────────────────────────────────────
+
 
 class FeatureBuilder:
     """Build feature vectors from glucose and treatment history context.
@@ -172,9 +180,13 @@ class FeatureBuilder:
     # Look-back windows for feature aggregation
     _WINDOW_30M: timedelta = timedelta(minutes=30)
     _WINDOW_60M: timedelta = timedelta(minutes=60)
-    _WINDOW_2H: timedelta = timedelta(hours=2)
-    _WINDOW_4H: timedelta = timedelta(hours=4)
     _WINDOW_120M: timedelta = timedelta(hours=2)
+
+    # Treatment feature parameters
+    _CARB_DECAY_TAU_MIN: float = 60.0  # exponential decay constant
+    _RECENT_WINDOW_MIN: float = 30.0
+    _MAX_MINUTES_SINCE: float = 240.0  # cap = log look-back (4h)
+    _DEFAULT_INSULIN_ACTION_HOURS: float = 4.0
 
     # ── public API ──────────────────────────────────────────────────
 
@@ -182,17 +194,32 @@ class FeatureBuilder:
         self,
         context: FeatureContext,
         *,
-        horizon_minutes: int | None = None,  # noqa: ARG002 — v1 uses shared features
+        horizon_minutes: int | None = None,  # noqa: ARG002 — v2 uses shared features
     ) -> _FeatureRow:
         """Build a single feature row from the given context.
 
         *horizon_minutes* is accepted for call-site compatibility but has no
-        effect on the feature values in v1 (same features for all horizons).
+        effect on the feature values in v2 (same features for all horizons).
         """
         self._validate_context(context)
 
         bg_values, bg_timestamps = self._extract_bg_series(context)
         ref_time = context.reference_time
+
+        slope_30 = self._slope_in_window(
+            bg_values, bg_timestamps, ref_time, self._WINDOW_30M
+        )
+        slope_60 = self._slope_in_window(
+            bg_values, bg_timestamps, ref_time, self._WINDOW_60M
+        )
+
+        carbs = self._treatment_entries(
+            context.log_entries, "carbs", ref_time, self._MAX_MINUTES_SINCE
+        )
+        insulin_action_min = self._insulin_action_hours(context) * 60.0
+        insulin = self._treatment_entries(
+            context.log_entries, "insulin", ref_time, insulin_action_min
+        )
 
         kwargs: dict[str, float] = {
             "latest_bg": bg_values[-1],
@@ -205,27 +232,23 @@ class FeatureBuilder:
             "bg_mean_120m": self._mean_in_window(
                 bg_values, bg_timestamps, ref_time, self._WINDOW_120M
             ),
-            "bg_slope_30m_per_min": self._slope_in_window(
-                bg_values, bg_timestamps, ref_time, self._WINDOW_30M
+            "bg_slope_30m_per_min": slope_30,
+            "bg_slope_60m_per_min": slope_60,
+            "bg_slope_change_per_min": slope_30 - slope_60,
+            "carbs_active": self._decayed_sum(
+                carbs, tau_minutes=self._CARB_DECAY_TAU_MIN
             ),
-            "bg_slope_60m_per_min": self._slope_in_window(
-                bg_values, bg_timestamps, ref_time, self._WINDOW_60M
+            "carbs_recent_30m": self._sum_within(carbs, self._RECENT_WINDOW_MIN),
+            "minutes_since_last_carb": self._minutes_since_last(
+                carbs, self._MAX_MINUTES_SINCE
             ),
-            "carbs_sum_2h": self._log_sum_in_window(
-                context.log_entries, "carbs", ref_time, self._WINDOW_2H
+            "insulin_active": self._linear_decay_sum(
+                insulin, horizon_minutes=insulin_action_min
             ),
-            "carbs_sum_4h": self._log_sum_in_window(
-                context.log_entries, "carbs", ref_time, self._WINDOW_4H
+            "insulin_recent_30m": self._sum_within(insulin, self._RECENT_WINDOW_MIN),
+            "minutes_since_last_insulin": self._minutes_since_last(
+                insulin, self._MAX_MINUTES_SINCE
             ),
-            "insulin_sum_2h": self._log_sum_in_window(
-                context.log_entries, "insulin", ref_time, self._WINDOW_2H
-            ),
-            "insulin_sum_4h": self._log_sum_in_window(
-                context.log_entries, "insulin", ref_time, self._WINDOW_4H
-            ),
-            "basal_rate_u_h": self._basal_rate(context),
-            "insulin_action_hours": self._insulin_action_hours(context),
-            "correction_factor": self._correction_factor(context),
             "hour_sin": self._hour_sin(ref_time),
             "hour_cos": self._hour_cos(ref_time),
         }
@@ -323,17 +346,20 @@ class FeatureBuilder:
             return 0.0
         return num / den
 
-    # ── log-entry helpers ───────────────────────────────────────────
+    # ── treatment helpers ───────────────────────────────────────────
 
-    @staticmethod
-    def _log_sum_in_window(
+    @classmethod
+    def _treatment_entries(
+        cls,
         log_entries: list[LogEntry],
         entry_type: str,
         ref_time: datetime,
-        window: timedelta,
-    ) -> float:
-        """Sum of *value* for log entries of *entry_type* within window."""
-        cutoff = ref_time - window
+        max_age_minutes: float,
+    ) -> list[tuple[float, float]]:
+        """Return (age_minutes, value) pairs for entries of *entry_type*.
+
+        Entries older than *max_age_minutes* (or in the future) are dropped.
+        """
         from bgmon_api.models import LogEntryType  # noqa: PLC0415
 
         target_type = {
@@ -341,9 +367,9 @@ class FeatureBuilder:
             "insulin": LogEntryType.INSULIN,
         }.get(entry_type)
         if target_type is None:
-            return 0.0
+            return []
 
-        total = 0.0
+        pairs: list[tuple[float, float]] = []
         for entry in log_entries:
             if entry.entry_type != target_type:
                 continue
@@ -352,29 +378,56 @@ class FeatureBuilder:
             ts = entry.created_at
             if ts.tzinfo is None:
                 ts = ts.replace(tzinfo=UTC)
-            if ts >= cutoff:
-                total += float(entry.value)
-        return total
-
-    # ── basal / settings helpers ────────────────────────────────────
+            age_min = (ref_time - ts).total_seconds() / 60.0
+            if age_min < 0.0 or age_min > max_age_minutes:
+                continue
+            pairs.append((age_min, float(entry.value)))
+        return pairs
 
     @staticmethod
-    def _basal_rate(context: FeatureContext) -> float:
-        if context.basal_rate is not None:
-            return float(context.basal_rate.rate)
-        return 0.0
+    def _decayed_sum(
+        entries: list[tuple[float, float]], *, tau_minutes: float
+    ) -> float:
+        """Sum of values weighted by exp(-age / tau)."""
+        return sum(
+            value * math.exp(-age / tau_minutes) for age, value in entries
+        )
+
+    @staticmethod
+    def _linear_decay_sum(
+        entries: list[tuple[float, float]], *, horizon_minutes: float
+    ) -> float:
+        """Sum of values weighted by remaining action (1 - age / horizon)."""
+        if horizon_minutes <= 0.0:
+            return 0.0
+        return sum(
+            value * max(0.0, 1.0 - age / horizon_minutes)
+            for age, value in entries
+        )
+
+    @staticmethod
+    def _sum_within(
+        entries: list[tuple[float, float]], max_age_minutes: float
+    ) -> float:
+        """Sum of values younger than *max_age_minutes*."""
+        return sum(value for age, value in entries if age <= max_age_minutes)
+
+    @staticmethod
+    def _minutes_since_last(
+        entries: list[tuple[float, float]], cap_minutes: float
+    ) -> float:
+        """Age of the most recent entry, capped at *cap_minutes* when absent."""
+        if not entries:
+            return cap_minutes
+        return min(min(age for age, _ in entries), cap_minutes)
+
+    # ── settings helpers ────────────────────────────────────────────
 
     @staticmethod
     def _insulin_action_hours(context: FeatureContext) -> float:
         if context.global_settings is not None:
             return float(context.global_settings.insulin_action_hours)
         return 4.0  # default
-
-    @staticmethod
-    def _correction_factor(context: FeatureContext) -> float:
-        if context.global_settings is not None:
-            return float(context.global_settings.correction_factor)
-        return 50.0  # default
 
     # ── time-of-day encoding ────────────────────────────────────────
 

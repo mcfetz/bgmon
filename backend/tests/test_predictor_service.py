@@ -125,11 +125,13 @@ def _write_fake_artifacts(
     model_version: str = "bgpred-test",
     feature_version: str = "f1",
     horizons: tuple[int, ...] = (60, 120),
+    target_mode: str | None = None,
 ) -> Path:
     """Create minimal 15-feature model artifacts and return manifest path.
 
     The feature vector produced by FeatureBuilder has 15 features, so
-    the dummy model must accept a 15-element input.
+    the dummy model must accept a 15-element input.  Without *target_mode*
+    the manifest omits the key (legacy absolute-BG artifacts).
     """
     import joblib  # noqa: PLC0415
 
@@ -149,7 +151,7 @@ def _write_fake_artifacts(
         model = LinearRegression()
         model.fit(X, y)
         model.coef_ = np.zeros(n_features)
-        model.intercept_ = 120.0
+        model.intercept_ = 10.0 if target_mode == "delta" else 120.0
         fname = f"model_{horizon}m.joblib"
         model_files[f"{horizon}m"] = fname
         joblib.dump(model, model_dir / fname)
@@ -166,6 +168,8 @@ def _write_fake_artifacts(
         "metrics": [],
         "model_files": model_files,
     }
+    if target_mode is not None:
+        manifest["target_mode"] = target_mode
     manifest_path = model_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest_path
@@ -491,6 +495,31 @@ class TestPredictSuccess:
                 assert point.upper_bound is not None
                 assert point.upper_bound == pytest.approx(point.predicted_sgv + 15.0)
                 assert point.lower_bound < point.upper_bound
+
+    def test_delta_target_mode_adds_latest_bg(self, db_session, patient_user):
+        """Delta artifacts: prediction = latest_bg + model delta."""
+        _clear_cache()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model_dir = Path(tmpdir)
+            _write_fake_artifacts(
+                model_dir, horizons=(60,), target_mode="delta",
+            )
+            state = _state_for_dir(model_dir, horizons=(60,))
+            with _patch_state(state):
+                result = predict(
+                    user_id=patient_user.id,
+                    feature_context=_normal_context(),
+                    horizon_minutes=60,
+                )
+
+            assert isinstance(result, ReadyOutcome)
+            points = (
+                db_session.query(PredictionPoint)
+                .filter_by(run_id=result.run_id)
+                .all()
+            )
+            # latest_bg in _normal_context() is 120, delta intercept is 10.
+            assert points[0].predicted_sgv == pytest.approx(130.0)
 
     def test_120m_prediction_returns_ready_and_24_points(
         self, db_session, patient_user,

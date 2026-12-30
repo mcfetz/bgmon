@@ -1,4 +1,13 @@
-"""Tests for prediction feature engineering — plan task 3."""
+"""Tests for prediction feature engineering (v2).
+
+Covers:
+- Insufficient-context failure paths
+- BG block features (latest, means, slopes, slope change)
+- Time-aware treatment features (active carbs/insulin, recent sums, recency)
+- Time-of-day encoding
+- Sparse / edge cases
+- Feature vector shape and determinism
+"""
 
 import math
 from datetime import UTC, datetime, timedelta
@@ -161,11 +170,11 @@ class TestInsufficientContext:
         assert exc_info.value.context is ctx
 
 
-# ── feature extraction tests ──────────────────────────────────────────
+# ── BG feature extraction tests ───────────────────────────────────────
 
 
-class TestFeatureExtraction:
-    """Feature values are computed from history correctly."""
+class TestBgFeatureExtraction:
+    """BG block feature values are computed from history correctly."""
 
     def test_latest_bg_extracted(self):
         ctx = _normal_history_fixture()
@@ -175,58 +184,73 @@ class TestFeatureExtraction:
     def test_bg_mean_30m_extracted(self):
         ctx = _normal_history_fixture()
         result = FeatureBuilder().build_features(ctx)
-        # Last 3 values at -20, -10, 0 min: 130, 125, 120 → mean = 125
+        # Last 3 values at -30, -20, -10 min: 130, 125, 120 → mean = 125
         assert result.bg_mean_30m == pytest.approx(125.0)
 
     def test_bg_mean_120m_extracted(self):
         ctx = _normal_history_fixture()
         result = FeatureBuilder().build_features(ctx)
-        # Last 12 values from -110 to 0 min: all should be in 2h window
         assert result.bg_mean_120m > 0
 
     def test_bg_slope_30m_extracted(self):
         ctx = _normal_history_fixture()
         result = FeatureBuilder().build_features(ctx)
-        # Last 3 values: [+10: 130, +20: 125, now: 120] over 20 min
-        # slope = (120 - 130) / 20 = -0.5
+        # Last 3 values: 130, 125, 120 over 20 min → slope = -0.5
         assert result.bg_slope_30m_per_min == pytest.approx(-0.5)
 
-    def test_carbs_sum_2h(self):
+    def test_bg_slope_change_is_difference_of_slopes(self):
         ctx = _normal_history_fixture()
         result = FeatureBuilder().build_features(ctx)
-        # Entries at now - 90min and now - 30min → both in 2h window
-        assert result.carbs_sum_2h == pytest.approx(50.0)
+        assert result.bg_slope_change_per_min == pytest.approx(
+            result.bg_slope_30m_per_min - result.bg_slope_60m_per_min
+        )
 
-    def test_insulin_sum_2h(self):
+
+# ── treatment feature extraction tests ────────────────────────────────
+
+
+class TestTreatmentFeatureExtraction:
+    """Time-aware carb/insulin features use decay and recency."""
+
+    def test_carbs_active_decays_with_age(self):
         ctx = _normal_history_fixture()
         result = FeatureBuilder().build_features(ctx)
-        assert result.insulin_sum_2h == pytest.approx(5.0)
+        # 30 g at -90 min, 20 g at -30 min, tau = 60 min
+        expected = 30.0 * math.exp(-90 / 60) + 20.0 * math.exp(-30 / 60)
+        assert result.carbs_active == pytest.approx(expected)
 
-    def test_basal_rate_extracted(self):
+    def test_carbs_recent_30m_sums_only_last_30_min(self):
         ctx = _normal_history_fixture()
         result = FeatureBuilder().build_features(ctx)
-        assert result.basal_rate_u_h == pytest.approx(1.0)
+        assert result.carbs_recent_30m == pytest.approx(20.0)
 
-    def test_basal_rate_none_when_missing(self):
-        ctx = _sparse_log_fixture()
-        result = FeatureBuilder().build_features(ctx)
-        assert result.basal_rate_u_h == 0.0
-
-    def test_insulin_action_hours_extracted(self):
+    def test_minutes_since_last_carb(self):
         ctx = _normal_history_fixture()
         result = FeatureBuilder().build_features(ctx)
-        assert result.insulin_action_hours == 4.0
+        assert result.minutes_since_last_carb == pytest.approx(30.0)
 
-    def test_correction_factor_extracted(self):
+    def test_insulin_active_linear_decay_over_action_hours(self):
         ctx = _normal_history_fixture()
         result = FeatureBuilder().build_features(ctx)
-        assert result.correction_factor == 50.0
+        # 3 U at -85 min, 2 U at -25 min, action window 240 min
+        expected = 3.0 * (1 - 85 / 240) + 2.0 * (1 - 25 / 240)
+        assert result.insulin_active == pytest.approx(expected)
 
-    def test_settings_defaults_when_none(self):
-        ctx = _sparse_log_fixture()
+    def test_insulin_recent_30m_sums_only_last_30_min(self):
+        ctx = _normal_history_fixture()
         result = FeatureBuilder().build_features(ctx)
-        assert result.insulin_action_hours == 4.0
-        assert result.correction_factor == 50.0
+        assert result.insulin_recent_30m == pytest.approx(2.0)
+
+    def test_minutes_since_last_insulin(self):
+        ctx = _normal_history_fixture()
+        result = FeatureBuilder().build_features(ctx)
+        assert result.minutes_since_last_insulin == pytest.approx(25.0)
+
+    def test_basal_entries_are_ignored(self):
+        ctx = _normal_history_fixture()
+        result = FeatureBuilder().build_features(ctx)
+        # The BASAL log entry (1.0) must not leak into insulin features.
+        assert result.insulin_recent_30m == pytest.approx(2.0)
 
 
 # ── time-of-day features ──────────────────────────────────────────────
@@ -281,9 +305,16 @@ class TestSparseLogBehavior:
         ctx = _sparse_log_fixture()
         result = FeatureBuilder().build_features(ctx)
         assert result.latest_bg == 118
-        assert result.carbs_sum_2h == 15.0
-        assert result.insulin_sum_2h == 0.0
-        assert result.basal_rate_u_h == 0.0
+        assert result.carbs_active == pytest.approx(15.0 * math.exp(-1.0))
+        assert result.carbs_recent_30m == 0.0
+        assert result.insulin_active == 0.0
+        assert result.insulin_recent_30m == 0.0
+
+    def test_sparse_log_minutes_since_capped_when_absent(self):
+        ctx = _sparse_log_fixture()
+        result = FeatureBuilder().build_features(ctx)
+        assert result.minutes_since_last_carb == pytest.approx(60.0)
+        assert result.minutes_since_last_insulin == pytest.approx(240.0)
 
     def test_sparse_log_bg_mean_stable(self):
         """Given: 3 BG readings → Then: bg_mean_30m from last reading in window.
@@ -315,8 +346,10 @@ class TestSparseLogBehavior:
             reference_time=now,
         )
         result = FeatureBuilder().build_features(ctx)
-        assert result.carbs_sum_2h == 0.0
-        assert result.insulin_sum_2h == 0.0
+        assert result.carbs_active == 0.0
+        assert result.insulin_active == 0.0
+        assert result.minutes_since_last_carb == pytest.approx(240.0)
+        assert result.minutes_since_last_insulin == pytest.approx(240.0)
 
 
 # ── feature vector / matrix tests ─────────────────────────────────────
@@ -334,13 +367,13 @@ class TestFeatureVectorShape:
             "bg_mean_120m",
             "bg_slope_30m_per_min",
             "bg_slope_60m_per_min",
-            "carbs_sum_2h",
-            "carbs_sum_4h",
-            "insulin_sum_2h",
-            "insulin_sum_4h",
-            "basal_rate_u_h",
-            "insulin_action_hours",
-            "correction_factor",
+            "bg_slope_change_per_min",
+            "carbs_active",
+            "carbs_recent_30m",
+            "minutes_since_last_carb",
+            "insulin_active",
+            "insulin_recent_30m",
+            "minutes_since_last_insulin",
             "hour_sin",
             "hour_cos",
         }
@@ -407,3 +440,4 @@ class TestFeaturePrecision:
         result = FeatureBuilder().build_features(ctx)
         assert result.bg_slope_30m_per_min == pytest.approx(0.0)
         assert result.bg_slope_60m_per_min == pytest.approx(0.0)
+        assert result.bg_slope_change_per_min == pytest.approx(0.0)

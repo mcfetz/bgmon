@@ -1,13 +1,13 @@
-# BG-Prognose v1
+# BG-Prognose v2
 
-Patientenspezifische 60-/120-Minuten-Vorhersage aus historischen Glukosewerten, Kohlenhydraten, Insulin, Basalrate und Tageszeit. Display-only — keine Alarmierung, keine Behandlungsempfehlung.
+Patientenspezifische 30-/60-/120-Minuten-Vorhersage aus historischen Glukosewerten, Kohlenhydraten, Insulin und Tageszeit. Display-only — keine Alarmierung, keine Behandlungsempfehlung.
 
 ## Technik
 
-- **Modelle**: `scikit-learn` `LinearRegression`, je ein Modell pro Horizont (60 min, 120 min)
-- **Features**: BG-Verlauf (letzte 30/60/90/120 min), KE/Insulin/ Basal im Fenster, Tageszeit (sin/cos), patientenspezifische Settings
-- **Training**: Walk-Forward-Cross-Validation mit horizon-aware Split — passiert komplett offline, nie im Request-Pfad
-- **Persistenz**: `PredictionRun` / `PredictionPoint` in PostgreSQL, `joblib`-Artifacts auf Disk
+- **Modelle**: `scikit-learn` `HistGradientBoostingRegressor`, je ein Modell pro Horizont (30/60/120 min), trainiert auf das **Delta** (Zielwert minus letzter BG). Zur Laufzeit wird der letzte BG wieder aufaddiert. Alte Artefakte ohne `target_mode` im Manifest werden weiter als Absolutwert-Modelle gelesen.
+- **Features (v2, 15)**: BG-Verlauf (latest, ∅ 30/60/120 min), Steigung 30/60 min, Steigungsänderung; aktive Kohlenhydrate (exponentiell abklingend, tau 60 min), Kohlenhydrate letzte 30 min, Minuten seit letzter KE-Eingabe; aktives Insulin (linear über Wirkdauer abklingend), Insulin letzte 30 min, Minuten seit letzter Insulingabe; Tageszeit (sin/cos). Die früheren patientenkonstanten Spalten (Basalrate, Wirkdauer, Korrekturfaktor) sind raus — sie hatten Koeffizient 0.
+- **Training**: Walk-Forward-Cross-Validation mit horizon-aware Split, ein Trainings-Sample alle 5 Minuten (CGM-Kadenz statt alle ~84 s) — passiert komplett offline, nie im Request-Pfad
+- **Persistenz**: `PredictionRun` / `PredictionPoint` in PostgreSQL, `joblib`-Artifacts auf Disk, `target_mode` im Manifest
 - **Runtime**: Lazy-Load pro Prozess, Same-Context-Erkennung (kein Doppel-Predict bei Dashboard-Refresh)
 
 ## Konfiguration
@@ -45,6 +45,8 @@ Ausgabe:
   60m:  baseline_mae=25.3  model_mae=12.1  (n_splits=5)
   120m: baseline_mae=28.7  model_mae=16.4  (n_splits=5)
 ```
+
+Die MAE wird auf absoluten Werten gemessen (Delta-Vorhersage + letzter BG), damit sie direkt mit der Persistenz-Baseline vergleichbar ist.
 
 **Wann neu trainieren?** Nach 1–2 Wochen neuen Daten, nach Settings-Änderungen (KE-Faktor, Korrekturfaktor), oder einfach regelmäßig per Cron.
 

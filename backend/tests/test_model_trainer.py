@@ -365,6 +365,18 @@ class TestManifestShape:
             full_path = model_dir / rel_name
             assert full_path.exists(), f"model_files.{label} → {full_path} missing"
 
+    def test_manifest_target_mode_and_feature_version(self, tmp_path: Path):
+        """Given: v2 training → Then: manifest declares delta target + f2."""
+        ti = _build_seed_data(n_hours=8)
+        trainer = ModelTrainer(cv_splits=3)
+        result = trainer.train(ti)
+
+        manifest_path = publish_model(result, tmp_path / "models")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+        assert manifest["target_mode"] == "delta"
+        assert manifest["feature_version"] == "f2"
+
     def test_manifest_sklearn_version_is_string(self, tmp_path: Path):
         """Given: published manifest → Then: sklearn_version is non-empty string."""
         ti = _build_seed_data(n_hours=8)
