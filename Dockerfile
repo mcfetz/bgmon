@@ -58,6 +58,13 @@ COPY --from=backend-deps /usr/local/bin /usr/local/bin
 # Copy backend source
 COPY --from=backend-deps /app/backend /app/backend
 
+# Headless-Chromium fuer den PDF-Bericht (/api/report/pdf). Der Browser wird beim
+# Image-Bau installiert; --with-deps zieht die Systembibliotheken dazu.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod -R a+rX /ms-playwright
+
 # Copy built frontend assets and serve them via Flask static
 COPY --from=frontend-build /app/frontend/dist /app/backend/bgmon_api/static/dist
 

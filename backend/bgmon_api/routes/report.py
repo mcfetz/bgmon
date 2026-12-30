@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from http import HTTPStatus
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 from flask_limiter.util import get_remote_address
 
 from bgmon_api.auth_utils import get_current_user
@@ -190,6 +190,57 @@ def generate_report():  # noqa: ANN201
     from dataclasses import asdict  # noqa: PLC0415
 
     return jsonify(asdict(report))
+
+
+@report_bp.route("/api/report/pdf", methods=["GET"])
+@limiter.limit("4 per minute", key_func=_report_rate_limit_key)
+def generate_report_pdf():  # noqa: ANN201
+    """Render the AGP report as an A4 PDF (print view) for the authenticated user.
+
+    The PDF is rendered by a headless browser loading `/report` with the caller's
+    token, so it looks exactly like the print preview. iOS home-screen apps cannot
+    print since iOS 27 (window.print() is a no-op there); they hand this PDF to
+    the share sheet instead.
+    """
+    from bgmon_api.services.report_pdf import ReportPdfError, render_report_pdf  # noqa: PLC0415
+
+    user = get_current_user()
+    if isinstance(user, tuple):
+        return jsonify(user[0]), user[1]
+    if not user.is_active:
+        return jsonify({"error": "account deactivated"}), HTTPStatus.UNAUTHORIZED
+
+    today = datetime.now(LOCAL_TZ).date()
+    try:
+        start_str = request.args.get("start")
+        end_str = request.args.get("end")
+        start_date = _parse_report_date(start_str) if start_str else today - timedelta(days=13)
+        end_date = _parse_report_date(end_str) if end_str else today
+    except ValueError:
+        return jsonify({"error": "Ungültiges Datumsformat (YYYY-MM-DD)"}), HTTPStatus.BAD_REQUEST
+
+    if start_date > end_date:
+        return jsonify({"error": "Startdatum muss vor Enddatum liegen"}), HTTPStatus.BAD_REQUEST
+    if start_date > today or end_date > today:
+        return jsonify({"error": "future_date_not_allowed"}), HTTPStatus.BAD_REQUEST
+    if (end_date - start_date).days + 1 > MAX_REPORT_DAYS:
+        return jsonify({"error": f"Maximal {MAX_REPORT_DAYS} Tage"}), HTTPStatus.BAD_REQUEST
+
+    token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not token:
+        return jsonify({"error": "unauthorized"}), HTTPStatus.UNAUTHORIZED
+
+    try:
+        pdf = render_report_pdf(start_date, end_date, token)
+    except ReportPdfError:
+        return jsonify({"error": "report_pdf_failed"}), HTTPStatus.BAD_GATEWAY
+
+    response = Response(pdf, mimetype="application/pdf")
+    response.headers["Content-Disposition"] = (
+        f'inline; filename="agp-bericht_{start_date.isoformat()}_{end_date.isoformat()}.pdf"'
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def _parse_report_date(value: str) -> date:

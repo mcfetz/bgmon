@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import ReportView from '#lib/components/report/ReportView.svelte';
+	import { apiFetch } from '#lib/auth.js';
 	import { fetchReport, ReportHttpError, type ReportData } from '#lib/api/report.js';
 	import { defaultBerlinReportDates } from '#lib/utils/reportDates.js';
 	import { printIsUnavailable, readPrintEnvironment } from '#lib/utils/printSupport.js';
@@ -40,6 +41,8 @@
 		report = null;
 		error = null;
 		loading = false;
+		pdfBlob = null;
+		pdfError = null;
 	}
 
 	// Seit iOS 27 ist window.print() in der Home-Screen-App ein No-Op (WebKit-Bug 327504).
@@ -51,6 +54,51 @@
 
 	function handlePrint() {
 		window.print();
+	}
+
+	// iOS-Home-Screen-App (seit iOS 27 ohne window.print): PDF vom Server holen und
+	// ueber das Share-Sheet drucken/sichern. Der Share-Aufruf kommt aus einem eigenen
+	// Tap, weil iOS die Nutzer-Aktivierung nicht ueber ein await hinweg behaelt.
+	let pdfBusy = $state(false);
+	let pdfError = $state<string | null>(null);
+	let pdfBlob = $state<Blob | null>(null);
+	const pdfFileName = $derived(`agp-bericht_${start}_${end}.pdf`);
+
+	async function preparePdf() {
+		pdfBusy = true;
+		pdfError = null;
+		try {
+			const response = await apiFetch(`/api/report/pdf?start=${start}&end=${end}`);
+			if (!response.ok) {
+				throw new Error(`PDF konnte nicht erstellt werden (HTTP ${response.status}).`);
+			}
+			pdfBlob = await response.blob();
+		} catch (e) {
+			pdfError = e instanceof Error ? e.message : String(e);
+		} finally {
+			pdfBusy = false;
+		}
+	}
+
+	async function sharePdf() {
+		if (!pdfBlob) return;
+		const file = new File([pdfBlob], pdfFileName, { type: 'application/pdf' });
+		try {
+			if (navigator.canShare?.({ files: [file] })) {
+				await navigator.share({ files: [file], title: pdfFileName });
+			} else {
+				const url = URL.createObjectURL(pdfBlob);
+				const link = document.createElement('a');
+				link.href = url;
+				link.download = pdfFileName;
+				link.click();
+				URL.revokeObjectURL(url);
+			}
+		} catch (e) {
+			if (!(e instanceof DOMException && e.name === 'AbortError')) {
+				pdfError = e instanceof Error ? `${pdfFileName}: ${e.message}` : String(e);
+			}
+		}
 	}
 
 	onMount(() => {
@@ -89,10 +137,20 @@
 {#if report}
 	<div class="report-print-controls no-print">
 		{#if iosStandalone}
-			<a class="btn-print" href={safariUrl} target="_blank" rel="noopener">In Safari öffnen</a>
+			{#if pdfBlob}
+				<button class="btn-print" onclick={sharePdf}>PDF teilen / drucken</button>
+			{:else}
+				<button class="btn-print" onclick={preparePdf} disabled={pdfBusy}>
+					{pdfBusy ? 'PDF wird erstellt …' : 'PDF erstellen'}
+				</button>
+			{/if}
+			{#if pdfError}
+				<p class="error" role="alert">{pdfError}</p>
+			{/if}
 			<p class="print-hint" role="status">
-				iOS kann seit Version 27 nicht mehr aus der Home-Screen-App drucken. Safari öffnet diesen
-				Bericht mit dem gewählten Zeitraum — dort auf „Drucken / PDF“ tippen.
+				iOS druckt seit Version 27 nicht mehr direkt aus der Home-Screen-App. Der Bericht kommt hier
+				als PDF — über „Teilen“ lässt er sich drucken, in Dateien sichern oder verschicken.
+				<a href={safariUrl} target="_blank" rel="noopener">In Safari öffnen</a>
 			</p>
 		{:else}
 			<button class="btn-print" onclick={handlePrint}>Drucken / PDF</button>
