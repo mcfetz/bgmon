@@ -1,9 +1,10 @@
-"""Offline model training pipeline for BG prediction v1.
+"""Offline model training pipeline for BG prediction v2.
 
-Trains separate scikit-learn regressors for each forecast horizon
-(configured via BGMON_ML_HORIZONS) using walk-forward (TimeSeriesSplit)
-validation, exposes feature-aligned targets via the existing feature
-builder, and returns structured training results ready for publishing.
+Trains separate gradient-boosting regressors for each forecast horizon
+(configured via BGMON_ML_HORIZONS) on the delta ``target - latest_bg``
+using walk-forward validation, exposes feature-aligned targets via the
+existing feature builder, and returns structured training results ready
+for publishing.
 
 This module does NOT touch the database directly — callers feed in-memory
 lists of GlucoseReading, LogEntry, etc.
@@ -17,7 +18,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import numpy as np
-from sklearn.linear_model import LinearRegression
+from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.metrics import mean_absolute_error
 
 from bgmon_api.config import Config
@@ -64,11 +65,12 @@ class HorizonMetrics:
 class TrainerResult:
     """Complete output of a training run."""
 
-    models: dict[int, LinearRegression]
+    models: dict[int, HistGradientBoostingRegressor]
     metrics: list[HorizonMetrics]
     feature_names: list[str]
-    feature_version: str = "f1"
+    feature_version: str = "f2"
     model_version: str = "v1"
+    target_mode: str = "delta"
     train_window_start: datetime | None = None
     train_window_end: datetime | None = None
     trained_at: datetime | None = None
@@ -215,6 +217,23 @@ def _infer_sample_interval_s(training_input: TrainingInput) -> float:
 # ── trainer ─────────────────────────────────────────────────────────────
 
 
+def _make_regressor() -> HistGradientBoostingRegressor:
+    """Return the per-horizon regressor used for CV folds and the final fit.
+
+    Gradient boosting on tabular features can learn thresholds and
+    interactions (e.g. slope x active insulin) that a linear model cannot.
+    Fixed random_state keeps training runs reproducible.
+    """
+    return HistGradientBoostingRegressor(
+        max_iter=200,
+        learning_rate=0.05,
+        max_leaf_nodes=31,
+        min_samples_leaf=20,
+        l2_regularization=1.0,
+        random_state=42,
+    )
+
+
 class ModelTrainer:
     """Train and validate separate regressors per horizon with walk-forward CV.
 
@@ -258,7 +277,7 @@ class ModelTrainer:
         interval_s = _infer_sample_interval_s(training_input)
 
         metrics: list[HorizonMetrics] = []
-        models: dict[int, LinearRegression] = {}
+        models: dict[int, HistGradientBoostingRegressor] = {}
 
         horizons = list(Config.ML_HORIZONS)
         total = len(horizons)
@@ -275,9 +294,11 @@ class ModelTrainer:
             )
             metrics.append(horizon_metrics)
 
-            # Fit final production model on ALL data
-            model = LinearRegression()
-            model.fit(feat, y)
+            # Fit final production model on ALL data — on the delta
+            # (target - latest_bg), so the model learns the change instead
+            # of reproducing the current level.
+            model = _make_regressor()
+            model.fit(feat, y - feat[:, 0])
             models[horizon] = model
 
             if progress is not None:
@@ -314,7 +335,9 @@ class ModelTrainer:
         sized so the reported MAE rests on hundreds of samples, not a
         handful.
 
-        Baseline = always-predict-last-BG-value. Model = LinearRegression.
+        Baseline = always-predict-last-BG-value. Model = gradient boosting
+        on the delta (target - latest_bg); absolute predictions add the
+        latest BG back, so MAE is comparable to the persistence baseline.
         """
         # Horizon-aware gap in SAMPLES from the real sampling cadence
         gap = max(1, int(np.ceil(horizon_minutes * 60 / sample_interval_s)))
@@ -339,14 +362,14 @@ class ModelTrainer:
             X_train = feat[:train_end]  # noqa: N806
             X_test = feat[test_start:end]  # noqa: N806
             y_train, y_test = y[:train_end], y[test_start:end]
+            latest_test = X_test[:, 0]
 
-            model = LinearRegression()
-            model.fit(X_train, y_train)
-            y_pred = model.predict(X_test)
+            model = _make_regressor()
+            model.fit(X_train, y_train - X_train[:, 0])
+            y_pred = latest_test + model.predict(X_test)
             model_maes.append(mean_absolute_error(y_test, y_pred))
 
-            baseline_pred = X_test[:, 0]
-            baseline_maes.append(mean_absolute_error(y_test, baseline_pred))
+            baseline_maes.append(mean_absolute_error(y_test, latest_test))
 
             split_count += 1
 

@@ -94,14 +94,15 @@ den letzten Messwerten, Kohlenhydraten, Insulin, Basalrate und Tageszeit.
 | Signal | Fenster |
 |---|---|
 | Aktueller BG, ∅ BG 30/60/120 min | 30 s–2 h |
-| BG-Steigung (Trend) | 30 min, 60 min |
-| Kohlenhydrate (KE) | 2 h, 4 h |
-| Insulin (IE) | 2 h, 4 h |
-| Basalrate, Wirkzeit, Korrekturfaktor | aus Settings |
+| BG-Steigung (Trend) und Steigungsänderung | 30 min, 60 min |
+| Aktive Kohlenhydrate (exponentiell abklingend), letzte 30 min, Minuten seit letzter Eingabe | 4 h |
+| Aktives Insulin (linear über Wirkdauer abklingend), letzte 30 min, Minuten seit letzter Eingabe | Wirkdauer |
 | Tageszeit (sin/cos) | 24 h-Zyklus |
 
-**Modell**: Pro Horizont eine separate `LinearRegression`, trainiert mit
-Walk-Forward-Cross-Validation auf den historischen Daten.
+**Modell**: Pro Horizont ein `HistGradientBoostingRegressor`, trainiert auf die
+Veränderung (Zielwert minus letzter BG) mit Walk-Forward-Cross-Validation, ein
+Trainings-Sample alle 5 Minuten. Zur Laufzeit wird der letzte BG wieder
+aufaddiert.
 
 **Aktivierung**: `BGMON_ML_ENABLED=true` in `.env`, dann einmalig `flask predictor train`
 ausführen. Training und Evaluierung sind auch über Einstellungen → ML im Frontend
