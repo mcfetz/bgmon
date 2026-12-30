@@ -1,13 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import ReportView from '#lib/components/report/ReportView.svelte';
-	import { fetchReport, type ReportData } from '#lib/api/report.js';
+	import { fetchReport, ReportHttpError, type ReportData } from '#lib/api/report.js';
 	import { defaultBerlinReportDates } from '#lib/utils/reportDates.js';
 	import { printIsUnavailable, readPrintEnvironment } from '#lib/utils/printSupport.js';
 
 	const defaultDates = defaultBerlinReportDates(new Date());
-	let start = $state<string>(defaultDates.start);
-	let end = $state<string>(defaultDates.end);
+	const urlParams = page.url.searchParams;
+	let start = $state<string>(urlParams.get('start') ?? defaultDates.start);
+	let end = $state<string>(urlParams.get('end') ?? defaultDates.end);
 	let report = $state<ReportData | null>(null);
 	let loading = $state(false);
 	let error = $state<string | null>(null);
@@ -22,6 +25,10 @@
 			const nextReport = await fetchReport(start, end);
 			if (sequence === loadSequence) report = nextReport;
 		} catch (e) {
+			if (e instanceof ReportHttpError && e.status === 401) {
+				goto(`/login?next=${encodeURIComponent(`/report?start=${start}&end=${end}`)}`);
+				return;
+			}
 			if (sequence === loadSequence) error = e instanceof Error ? e.message : String(e);
 		} finally {
 			if (sequence === loadSequence) loading = false;
@@ -35,19 +42,19 @@
 		loading = false;
 	}
 
-	let printHint = $state(false);
+	// Seit iOS 27 ist window.print() in der Home-Screen-App ein No-Op (WebKit-Bug 327504).
+	// Dort fuehrt ein Link nach Safari: gleicher Bericht, dort druckt der Button.
+	let iosStandalone = $state(false);
+	const safariUrl = $derived(
+		`${page.url.origin}/report?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`
+	);
 
 	function handlePrint() {
-		// In der iOS-Home-Screen-App ist window.print() ein No-Op - dort Hinweis statt totem Button.
-		if (printIsUnavailable(readPrintEnvironment())) {
-			printHint = true;
-			return;
-		}
-		printHint = false;
 		window.print();
 	}
 
 	onMount(() => {
+		iosStandalone = printIsUnavailable(readPrintEnvironment());
 		loadReport();
 	});
 </script>
@@ -81,12 +88,14 @@
 
 {#if report}
 	<div class="report-print-controls no-print">
-		<button class="btn-print" onclick={handlePrint}>Drucken / PDF</button>
-		{#if printHint}
+		{#if iosStandalone}
+			<a class="btn-print" href={safariUrl} target="_blank" rel="noopener">In Safari öffnen</a>
 			<p class="print-hint" role="status">
-				Drucken ist in der iOS-Home-Screen-App nicht verfügbar (Safari-Funktion). Öffne
-				bgmon.familie-heise.de/report in Safari und tippe dort auf „Drucken / PDF“.
+				iOS kann seit Version 27 nicht mehr aus der Home-Screen-App drucken. Safari öffnet diesen
+				Bericht mit dem gewählten Zeitraum — dort auf „Drucken / PDF“ tippen.
 			</p>
+		{:else}
+			<button class="btn-print" onclick={handlePrint}>Drucken / PDF</button>
 		{/if}
 	</div>
 	<ReportView {report} />
@@ -152,6 +161,8 @@
 	}
 
 	.btn-print {
+		display: inline-block;
+		text-decoration: none;
 		padding: 0.5rem 1.5rem;
 		background: var(--color-primary, #3b82f6);
 		color: white;

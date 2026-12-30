@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { setAuthToken } from '#lib/auth.js';
+	import { safeLoginTarget } from '#lib/utils/loginNext.js';
 
 	let email = $state('');
 	let password = $state('');
@@ -19,7 +21,7 @@
 			if (res.ok) {
 				const data = await res.json();
 				setAuthToken(data.token);
-				goto('/');
+				goto(safeLoginTarget(page.url.searchParams.get('next')));
 			} else {
 				const err = await res.json();
 				error = err.error || 'Login fehlgeschlagen';
