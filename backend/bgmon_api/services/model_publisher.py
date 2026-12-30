@@ -77,6 +77,8 @@ def publish_model(
                 "model_mae": m.model_mae,
                 "n_splits": m.n_splits,
                 "n_samples": m.n_samples,
+                "residual_q10": m.residual_q10,
+                "residual_q90": m.residual_q90,
             }
             for m in result.metrics
         ],
