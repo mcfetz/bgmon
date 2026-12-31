@@ -57,6 +57,10 @@ class FeatureContext:
     basal_rate: BasalRateHistory | None
     global_settings: GlobalSettings | None
     reference_time: datetime
+    # Mean grams of carbs logged in each UTC hour-of-day per day (24 values),
+    # learned at training time and shipped in the model manifest.  Optional:
+    # without it the expected-carb features are 0.
+    carbs_hourly_profile: tuple[float, ...] | None = None
 
     def __post_init__(self) -> None:
         """Attach UTC timezone to naive reference_time."""
@@ -86,6 +90,9 @@ _FEATURE_NAMES: tuple[str, ...] = (
     "carbs_active",
     "carbs_recent_30m",
     "minutes_since_last_carb",
+    "carbs_expected_4h",
+    "carbs_deficit_4h",
+    "carbs_expected_next_2h",
     "insulin_active",
     "insulin_recent_30m",
     "minutes_since_last_insulin",
@@ -117,6 +124,9 @@ class _FeatureRow:
     carbs_active: float
     carbs_recent_30m: float
     minutes_since_last_carb: float
+    carbs_expected_4h: float
+    carbs_deficit_4h: float
+    carbs_expected_next_2h: float
     insulin_active: float
     insulin_recent_30m: float
     minutes_since_last_insulin: float
@@ -136,6 +146,9 @@ class _FeatureRow:
             self.carbs_active,
             self.carbs_recent_30m,
             self.minutes_since_last_carb,
+            self.carbs_expected_4h,
+            self.carbs_deficit_4h,
+            self.carbs_expected_next_2h,
             self.insulin_active,
             self.insulin_recent_30m,
             self.minutes_since_last_insulin,
@@ -221,6 +234,11 @@ class FeatureBuilder:
             context.log_entries, "insulin", ref_time, insulin_action_min
         )
 
+        profile = context.carbs_hourly_profile
+        carbs_expected_4h = self._expected_carbs(profile, ref_time, -240.0, 0.0)
+        carbs_actual_4h = sum(value for _, value in carbs)
+        carbs_expected_next_2h = self._expected_carbs(profile, ref_time, 0.0, 120.0)
+
         kwargs: dict[str, float] = {
             "latest_bg": bg_values[-1],
             "bg_mean_30m": self._mean_in_window(
@@ -242,6 +260,9 @@ class FeatureBuilder:
             "minutes_since_last_carb": self._minutes_since_last(
                 carbs, self._MAX_MINUTES_SINCE
             ),
+            "carbs_expected_4h": carbs_expected_4h,
+            "carbs_deficit_4h": carbs_expected_4h - carbs_actual_4h,
+            "carbs_expected_next_2h": carbs_expected_next_2h,
             "insulin_active": self._linear_decay_sum(
                 insulin, horizon_minutes=insulin_action_min
             ),
@@ -420,6 +441,33 @@ class FeatureBuilder:
         if not entries:
             return cap_minutes
         return min(min(age for age, _ in entries), cap_minutes)
+
+    @staticmethod
+    def _expected_carbs(
+        profile: tuple[float, ...] | None,
+        ref_time: datetime,
+        start_offset_min: float,
+        end_offset_min: float,
+    ) -> float:
+        """Integrate the hourly carb profile over a window around *ref_time*.
+
+        *start_offset_min*/*end_offset_min* are minutes relative to
+        *ref_time* (negative = past).  Returns 0.0 when no profile is set.
+        """
+        if not profile:
+            return 0.0
+        total = 0.0
+        cur = ref_time + timedelta(minutes=start_offset_min)
+        end = ref_time + timedelta(minutes=end_offset_min)
+        while cur < end:
+            next_hour = cur.replace(
+                minute=0, second=0, microsecond=0
+            ) + timedelta(hours=1)
+            seg_end = min(next_hour, end)
+            minutes = (seg_end - cur).total_seconds() / 60.0
+            total += profile[cur.hour % len(profile)] * minutes / 60.0
+            cur = seg_end
+        return total
 
     # ── settings helpers ────────────────────────────────────────────
 

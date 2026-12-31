@@ -96,6 +96,7 @@ den letzten Messwerten, Kohlenhydraten, Insulin, Basalrate und Tageszeit.
 | Aktueller BG, ∅ BG 30/60/120 min | 30 s–2 h |
 | BG-Steigung (Trend) und Steigungsänderung | 30 min, 60 min |
 | Aktive Kohlenhydrate (exponentiell abklingend), letzte 30 min, Minuten seit letzter Eingabe | 4 h |
+| Erwartete Kohlenhydrate aus dem Stundenprofil (letzte 4 h, nächste 2 h) und Defizit zur üblichen Mahlzeit | 4 h / 2 h voraus |
 | Aktives Insulin (linear über Wirkdauer abklingend), letzte 30 min, Minuten seit letzter Eingabe | Wirkdauer |
 | Tageszeit (sin/cos) | 24 h-Zyklus |
 
