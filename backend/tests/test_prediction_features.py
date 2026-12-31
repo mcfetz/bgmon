@@ -253,6 +253,82 @@ class TestTreatmentFeatureExtraction:
         assert result.insulin_recent_30m == pytest.approx(2.0)
 
 
+# ── meal-time profile features ────────────────────────────────────────
+
+
+class TestMealProfileFeatures:
+    """Expected-carb features compare the learned hourly profile to today."""
+
+    @staticmethod
+    def _ctx_with_profile(profile, now=None):
+        now = now or datetime(2026, 7, 10, 8, 0, 0, tzinfo=UTC)
+        base = now - timedelta(hours=2)
+        bg_readings = [
+            _make_bg(base + timedelta(minutes=i * 10), 120)
+            for i in range(13)
+        ]
+        return FeatureContext(
+            glucose_readings=bg_readings,
+            log_entries=[],
+            basal_rate=None,
+            global_settings=None,
+            reference_time=now,
+            carbs_hourly_profile=tuple(profile),
+        )
+
+    def test_no_profile_gives_zero_expected_carbs(self):
+        ctx = _normal_history_fixture()
+        result = FeatureBuilder().build_features(ctx)
+        assert result.carbs_expected_4h == 0.0
+        assert result.carbs_expected_next_2h == 0.0
+        assert result.carbs_deficit_4h == pytest.approx(-50.0)  # 0 - 50 logged
+
+    def test_expected_carbs_integrate_hourly_profile(self):
+        # 60 g in every hour → 4 h window = 240 g, next 2 h = 120 g
+        profile = [60.0] * 24
+        ctx = self._ctx_with_profile(profile)
+        result = FeatureBuilder().build_features(ctx)
+        assert result.carbs_expected_4h == pytest.approx(240.0)
+        assert result.carbs_expected_next_2h == pytest.approx(120.0)
+        assert result.carbs_deficit_4h == pytest.approx(240.0)
+
+    def test_deficit_detects_missing_meal(self):
+        # Breakfast profile: 60 g at 07:00 UTC, nothing else.
+        profile = [0.0] * 24
+        profile[7] = 60.0
+        # Now 08:00 UTC → last 4 h include 07:00-08:00 = 60 g expected.
+        ctx = self._ctx_with_profile(profile)
+        result = FeatureBuilder().build_features(ctx)
+        assert result.carbs_expected_4h == pytest.approx(60.0)
+        assert result.carbs_deficit_4h == pytest.approx(60.0)
+
+        # Same profile, but breakfast was logged at 07:15 → deficit 0.
+        now = datetime(2026, 7, 10, 8, 0, 0, tzinfo=UTC)
+        base = now - timedelta(hours=2)
+        ctx_logged = FeatureContext(
+            glucose_readings=[
+                _make_bg(base + timedelta(minutes=i * 10), 120) for i in range(13)
+            ],
+            log_entries=[
+                _make_log(now - timedelta(minutes=45), LogEntryType.CARBS, 60.0, "g")
+            ],
+            basal_rate=None,
+            global_settings=None,
+            reference_time=now,
+            carbs_hourly_profile=tuple(profile),
+        )
+        result_logged = FeatureBuilder().build_features(ctx_logged)
+        assert result_logged.carbs_deficit_4h == pytest.approx(0.0)
+
+    def test_profile_without_carbs_logged_keeps_expected_next(self):
+        profile = [0.0] * 24
+        profile[9] = 40.0
+        # Now 08:00 UTC → next 2 h cover 08:00-10:00 = 40 g expected at 09:00.
+        ctx = self._ctx_with_profile(profile)
+        result = FeatureBuilder().build_features(ctx)
+        assert result.carbs_expected_next_2h == pytest.approx(40.0)
+
+
 # ── time-of-day features ──────────────────────────────────────────────
 
 
@@ -371,6 +447,9 @@ class TestFeatureVectorShape:
             "carbs_active",
             "carbs_recent_30m",
             "minutes_since_last_carb",
+            "carbs_expected_4h",
+            "carbs_deficit_4h",
+            "carbs_expected_next_2h",
             "insulin_active",
             "insulin_recent_30m",
             "minutes_since_last_insulin",
@@ -383,11 +462,11 @@ class TestFeatureVectorShape:
         assert not missing, f"Missing features: {missing}"
         assert not extra, f"Extra features: {extra}"
 
-    def test_feature_vector_length_is_15(self):
+    def test_feature_vector_length_is_18(self):
         ctx = _normal_history_fixture()
         result = FeatureBuilder().build_features(ctx)
         vec = result.to_feature_vector()
-        assert len(vec) == 15
+        assert len(vec) == 18
 
     def test_feature_vector_is_deterministic(self):
         ctx = _normal_history_fixture()
@@ -401,7 +480,7 @@ class TestFeatureVectorShape:
         result = builder.build_features(ctx)
         matrix = result.to_feature_matrix()
         assert len(matrix) == 1
-        assert len(matrix[0]) == 15
+        assert len(matrix[0]) == 18
 
     def test_multiple_horizons_same_features(self):
         ctx = _normal_history_fixture()

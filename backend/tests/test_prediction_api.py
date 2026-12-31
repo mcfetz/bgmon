@@ -129,6 +129,11 @@ def _write_fake_artifacts(
         y = rng.randn(20) * 30 + 120.0
         model = LinearRegression()
         model.fit(X, y)
+        # Pin to a constant prediction: a random fit on real feature scales
+        # (latest_bg ≈ 120) can land in the negative range and get rejected
+        # by the predictor's garbage guard.
+        model.coef_ = np.zeros(n_features)
+        model.intercept_ = 120.0
         fname = f"model_{horizon}m.joblib"
         model_files[f"{horizon}m"] = fname
         joblib.dump(model, model_dir / fname)

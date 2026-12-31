@@ -8,6 +8,21 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
 	{
+		id: '2026-12-30-prediction-v2',
+		versionPrefixes: [],
+		publishedAt: '2026-12-30',
+		title: 'Prognose überarbeitet: Bahn, echtes Band und besseres Modell',
+		highlights: [
+			'📈 Prognose als Bahn: Die Linie führt jetzt schräg vom letzten Messwert zum vorhergesagten Wert — vorher war sie eine waagerechte Linie.',
+			'🎯 Band aus echten Fehlern: Das Konfidenzband kommt je Horizont aus den bisherigen Prognosefehlern (10.–90. Perzentil) und wird nach hinten breiter — 30 min schmaler als 120 min.',
+			'🧠 Neues Modell: Gradient Boosting statt linearer Regression, trainiert auf die Veränderung statt den Absolutwert.',
+			'🍽️ Bessere Eingaben: Kohlenhydrate und Insulin wirken mit ihrer Wirkdauer nach (abklingend), dazu kommen die Minuten seit der letzten Eingabe und die Steigungsänderung.',
+			'🍽️ Mahlzeiten-Prior entschärft: Das Modell kennt jetzt das übliche Kohlenhydrat-Profil je Tageszeit und ob die übliche Mahlzeit heute schon geloggt ist — ohne Frühstück im Logbuch fällt der vorhergesagte Morgenanstieg kleiner aus.',
+			'⏱ Training alle 5 Minuten statt bei jedem Sensorwert — weniger doppelte Daten und ehrlichere Fehlerwerte.',
+			'ℹ️ Hinweistext im Prognose-Dialog aktualisiert: Modell, Band und MAE-Erklärung passen jetzt zur Berechnung.'
+		]
+	},
+	{
 		id: '2026-11-02-logbook-and-alerts',
 		versionPrefixes: [],
 		publishedAt: '2026-11-02',

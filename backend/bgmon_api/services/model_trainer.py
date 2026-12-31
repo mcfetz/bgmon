@@ -72,9 +72,12 @@ class TrainerResult:
     models: dict[int, HistGradientBoostingRegressor]
     metrics: list[HorizonMetrics]
     feature_names: list[str]
-    feature_version: str = "f2"
+    feature_version: str = "f3"
     model_version: str = "v1"
     target_mode: str = "delta"
+    # Mean grams of carbs per UTC hour-of-day (24 values) — used by the
+    # runtime to compute the expected-carb features without DB access.
+    carbs_hourly_profile: list[float] | None = None
     train_window_start: datetime | None = None
     train_window_end: datetime | None = None
     trained_at: datetime | None = None
@@ -100,6 +103,7 @@ class TrainingInput:  # noqa: MUTABLE_OK — accumulator
     window_start: datetime | None = None
     window_end: datetime | None = None
     sample_interval_s: float | None = None
+    carbs_hourly_profile: list[float] | None = None
 
     @property
     def sample_count(self) -> int:
@@ -123,6 +127,11 @@ class TrainingInput:  # noqa: MUTABLE_OK — accumulator
                 basal_rate=basal_rate,
                 global_settings=global_settings,
                 reference_time=ref_time,
+                carbs_hourly_profile=(
+                    tuple(self.carbs_hourly_profile)
+                    if self.carbs_hourly_profile is not None
+                    else None
+                ),
             )
             feature_vec = FeatureBuilder().build_features(ctx).to_feature_vector()
         except InsufficientContextError:
@@ -318,6 +327,7 @@ class ModelTrainer:
             train_window_start=training_input.window_start,
             train_window_end=training_input.window_end,
             trained_at=trained_at,
+            carbs_hourly_profile=training_input.carbs_hourly_profile,
         )
 
     # ── internal ────────────────────────────────────────────────────
