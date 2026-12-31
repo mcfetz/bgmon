@@ -375,7 +375,8 @@ class TestManifestShape:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
         assert manifest["target_mode"] == "delta"
-        assert manifest["feature_version"] == "f2"
+        assert manifest["feature_version"] == "f3"
+        assert "carbs_hourly_profile" in manifest
         for metric in manifest["metrics"]:
             assert metric["residual_q10"] < metric["residual_q90"]
 
@@ -406,7 +407,7 @@ class TestDataCollection:
         assert len(x) > 10, f"expected >10 rows, got {len(x)}"
         assert set(y_by_horizon) == set(Config.ML_HORIZONS)
         assert all(len(values) == len(x) for values in y_by_horizon.values())
-        assert x.shape[1] == 15  # feature count
+        assert x.shape[1] == 18  # feature count
 
     def test_to_arrays_filters_none_targets(self):
         """Given: mixed valid/None targets → Then: to_arrays drops None rows."""

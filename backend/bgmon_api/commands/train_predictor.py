@@ -164,6 +164,34 @@ def _create_training_log_entry(
     _log.info("ML training logbook note created: id=%d, samples=%d", entry.id, sample_count)
 
 
+def _carbs_hourly_profile(
+    log_entries: list,
+    window_start: datetime,
+    window_end: datetime,
+) -> list[float]:
+    """Mean grams of carbs logged per UTC hour-of-day per day.
+
+    Feeds the expected-carb features (``carbs_expected_4h``,
+    ``carbs_deficit_4h``, ``carbs_expected_next_2h``): the profile tells the
+    model what is *usually* eaten at this time of day and whether today's
+    intake is still missing.  Same UTC hour convention as hour_sin/cos.
+    """
+    from bgmon_api.models import LogEntryType  # noqa: PLC0415
+
+    days = max((window_end - window_start).total_seconds() / 86400.0, 1.0)
+    totals = [0.0] * 24
+    for entry in log_entries:
+        if entry.entry_type != LogEntryType.CARBS or entry.created_at is None:
+            continue
+        ts = entry.created_at
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=UTC)
+        if ts < window_start or ts > window_end:
+            continue
+        totals[ts.hour] += float(entry.value)
+    return [round(total / days, 3) for total in totals]
+
+
 def _collect_training_data():
     """Collect training samples from the database (near-linear throughput).
 
@@ -231,6 +259,15 @@ def _collect_training_data():
         return TrainingInput()
 
     training_input = TrainingInput()
+    first_ts = readings[0].timestamp
+    last_ts = readings[-1].timestamp
+    if first_ts.tzinfo is None:
+        first_ts = first_ts.replace(tzinfo=UTC)
+    if last_ts.tzinfo is None:
+        last_ts = last_ts.replace(tzinfo=UTC)
+    training_input.carbs_hourly_profile = _carbs_hourly_profile(
+        log_entries, first_ts, last_ts
+    )
 
     bg_window: deque[GlucoseReading] = deque()
     log_window: deque[LogEntry] = deque()

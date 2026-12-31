@@ -51,6 +51,7 @@ def publish_model(
         "model_version": result.model_version,
         "feature_version": result.feature_version,
         "target_mode": result.target_mode,
+        "carbs_hourly_profile": result.carbs_hourly_profile,
         "horizons": result.horizons,
         "feature_names": result.feature_names,
         "feature_count": len(result.feature_names),

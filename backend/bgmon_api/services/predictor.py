@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from json import JSONDecodeError
 from pathlib import Path
@@ -330,6 +330,14 @@ def predict(
         return UnavailableOutcome(reason=f"unsupported_horizon_{horizon_minutes}m")
 
     # 4. Build features (can raise InsufficientContextError — we catch it)
+    # The meal-time profile ships in the manifest; inject it into the context
+    # so the expected-carb features match what the model was trained on.
+    profile = model_cache.manifest.get("carbs_hourly_profile")
+    if profile and feature_context.carbs_hourly_profile is None:
+        feature_context = replace(
+            feature_context,
+            carbs_hourly_profile=tuple(float(v) for v in profile),
+        )
     try:
         feature_vec = FeatureBuilder().build_features(
             feature_context,

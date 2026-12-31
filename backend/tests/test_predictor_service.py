@@ -127,6 +127,8 @@ def _write_fake_artifacts(
     horizons: tuple[int, ...] = (60, 120),
     target_mode: str | None = None,
     metrics: list[dict] | None = None,
+    coef_feature: str | None = None,
+    carbs_profile: list[float] | None = None,
 ) -> Path:
     """Create minimal 15-feature model artifacts and return manifest path.
 
@@ -153,6 +155,9 @@ def _write_fake_artifacts(
         model.fit(X, y)
         model.coef_ = np.zeros(n_features)
         model.intercept_ = 10.0 if target_mode == "delta" else 120.0
+        if coef_feature is not None:
+            model.coef_[expected_feature_names.index(coef_feature)] = 1.0
+            model.intercept_ = 0.0
         fname = f"model_{horizon}m.joblib"
         model_files[f"{horizon}m"] = fname
         joblib.dump(model, model_dir / fname)
@@ -171,6 +176,8 @@ def _write_fake_artifacts(
     }
     if target_mode is not None:
         manifest["target_mode"] = target_mode
+    if carbs_profile is not None:
+        manifest["carbs_hourly_profile"] = carbs_profile
     manifest_path = model_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest_path
@@ -526,6 +533,37 @@ class TestPredictSuccess:
             # the path interpolates from 120 to 130 over the 12 points.
             assert points[0].predicted_sgv == pytest.approx(120.0 + 10.0 / 12, abs=0.1)
             assert points[-1].predicted_sgv == pytest.approx(130.0)
+
+    def test_manifest_carbs_profile_feeds_expected_carb_feature(
+        self, db_session, patient_user,
+    ):
+        """Profile from the manifest drives carbs_expected_next_2h."""
+        _clear_cache()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model_dir = Path(tmpdir)
+            _write_fake_artifacts(
+                model_dir,
+                horizons=(60,),
+                coef_feature="carbs_expected_next_2h",
+                carbs_profile=[60.0] * 24,
+            )
+            state = _state_for_dir(model_dir, horizons=(60,))
+            with _patch_state(state):
+                result = predict(
+                    user_id=patient_user.id,
+                    feature_context=_normal_context(),
+                    horizon_minutes=60,
+                )
+
+            assert isinstance(result, ReadyOutcome)
+            points = (
+                db_session.query(PredictionPoint)
+                .filter_by(run_id=result.run_id)
+                .order_by(PredictionPoint.timestamp)
+                .all()
+            )
+            # 60 g/h profile → 2 h ahead = 120 g; model outputs exactly that.
+            assert points[-1].predicted_sgv == pytest.approx(120.0, abs=0.1)
 
     def test_band_uses_manifest_residual_quantiles(self, db_session, patient_user):
         """Horizon-specific band from empirical CV residuals in the manifest."""
