@@ -37,7 +37,7 @@
 	{#if stats.daily_score}
 		<div class="c-group">
 			{@render row('Heute', `${stats.daily_score.total} Punkte`)}
-			{#each stats.daily_score.breakdown as item (item.label)}
+			{#each stats.daily_score.breakdown as item, index (index)}
 				{@render row(item.label, `+${item.points}`)}
 			{/each}
 		</div>
@@ -55,7 +55,7 @@
 		{#if tips.length}
 			<section class="c-group">
 				<h3>Noch drin heute</h3>
-				{#each tips as tip (tip.text)}{@render row(tip.text, tip.points)}{/each}
+				{#each tips as tip, index (index)}{@render row(tip.text, tip.points)}{/each}
 			</section>
 		{/if}
 	{:else}

@@ -296,14 +296,14 @@
 				</g>
 			{/if}
 
-			{#each [limits.high, limits.low] as limit (limit)}
+			{#each [limits.high, limits.low] as limit, index (index)}
 				<line class="limit" x1="0" x2={width} y1={y(limit)} y2={y(limit)} />
 			{/each}
 			{#each ticks as tick (tick.t)}
 				<text x={tick.x} y={base + 41} text-anchor="middle">{tick.text}</text>
 			{/each}
 
-			{#each windows as w (w.from)}
+			{#each windows as w, index (index)}
 				<rect
 					class="window"
 					x={x(w.from)}
@@ -323,11 +323,11 @@
 				<path class="line" d={line.d} stroke="url(#{uid}-levels)" />
 			{/each}
 
-			{#each [limits.high, limits.low] as limit (limit)}
+			{#each [limits.high, limits.low] as limit, index (index)}
 				<text class="level" x={width - 12} y={y(limit) - 6} text-anchor="end">{limit}</text>
 			{/each}
 
-			{#each dots as mark (mark.t)}
+			{#each dots as mark, index (index)}
 				<g class="mark">
 					<line x1={mark.x} x2={mark.x} y1={mark.y + 5} y2={base + 6} />
 					<circle cx={mark.x} cy={mark.y} r="4" />

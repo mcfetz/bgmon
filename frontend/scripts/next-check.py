@@ -50,6 +50,7 @@ def log(i, kind, value, unit, notes, minutes):
 LOGS = [
     log(1, "carbs", 4.5, "KE", "Pasta", 95),
     log(2, "insulin", 6, "U", None, 93),
+    log(9, "insulin", 1, "U", "Korrektur", 93),
     log(3, "note", 0, "", "KE-Faktor von 1.0 auf 1.3 g/IE geändert. (Test)", 200),
     log(4, "alarm", 0, "", "Alarm: hoch", 260),
     log(5, "basal", 14, "U", None, 600),
