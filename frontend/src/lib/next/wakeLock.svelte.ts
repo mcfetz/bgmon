@@ -15,7 +15,9 @@ export class WakeLock {
 			return;
 		}
 		try {
-			this.#lock = await navigator.wakeLock.request('screen');
+			const lock = await navigator.wakeLock.request('screen');
+			if (this.active) this.#lock = lock;
+			else await lock.release();
 		} catch {
 			this.active = false;
 		}

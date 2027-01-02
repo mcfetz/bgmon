@@ -1,4 +1,5 @@
 import { createContext, type Snippet } from 'svelte';
+import type { Zone } from './glucose.js';
 import { Live } from './live.svelte.js';
 
 /** Gemeinsamer Zustand der Huelle: Live-Daten, offenes Blatt, Meldung. */
@@ -9,6 +10,8 @@ export class Shell {
 	saved = $state(0);
 	toast = $state('');
 	tabsHeight = $state(0);
+	/** Seiten ohne Live-Daten setzen ihre Farbe selbst. */
+	zone = $state<Zone | null>(null);
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
 	open(label: string, content: Snippet): void {

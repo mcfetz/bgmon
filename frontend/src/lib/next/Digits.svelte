@@ -1,5 +1,9 @@
 <script lang="ts">
-	let { value, quick = false }: { value: number | null; quick?: boolean } = $props();
+	let {
+		value,
+		quick = false,
+		size
+	}: { value: number | null; quick?: boolean; size?: string } = $props();
 
 	const NUMBERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 	const places = $derived(
@@ -7,7 +11,7 @@
 	);
 </script>
 
-<span class="digits" class:quick aria-hidden="true">
+<span class="digits" class:quick style:--h={size} aria-hidden="true">
 	{#if value === null}
 		<span class="none">–</span>
 	{:else}

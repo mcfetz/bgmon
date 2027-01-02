@@ -1,11 +1,16 @@
 <script lang="ts">
+	import '#lib/next/theme.css';
+	import '#lib/next/controls.css';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import ReportView from '#lib/components/report/ReportView.svelte';
 	import { apiFetch } from '#lib/auth.js';
 	import { fetchReport, ReportHttpError, type ReportData } from '#lib/api/report.js';
-	import { defaultBerlinReportDates } from '#lib/utils/reportDates.js';
+	import Icon from '#lib/next/Icon.svelte';
+	import { BASE } from '#lib/next/paths.js';
+	import Segments from '#lib/next/Segments.svelte';
+	import { defaultBerlinReportDates, subtractCalendarDays } from '#lib/utils/reportDates.js';
 	import { printIsUnavailable, readPrintEnvironment } from '#lib/utils/printSupport.js';
 
 	const defaultDates = defaultBerlinReportDates(new Date());
@@ -34,6 +39,21 @@
 		} finally {
 			if (sequence === loadSequence) loading = false;
 		}
+	}
+
+	const PRESETS = [7, 14, 30].map((value) => ({ value, text: `${value} Tage` }));
+	const preset = $derived(
+		PRESETS.find(
+			({ value }) =>
+				end === defaultDates.end && start === subtractCalendarDays(defaultDates.end, value - 1)
+		)?.value ?? 0
+	);
+
+	function selectPreset(days: number) {
+		end = defaultDates.end;
+		start = subtractCalendarDays(end, days - 1);
+		invalidateReport();
+		void loadReport();
 	}
 
 	function invalidateReport() {
@@ -111,162 +131,91 @@
 	<title>AGP-Bericht — bgmon</title>
 </svelte:head>
 
-<div class="report-page no-print">
-	<div class="report-controls">
+<div class="nx controls no-print" data-zone="calm">
+	<header>
+		<a href="{BASE}/trends" aria-label="Zurück"><Icon name="back" weight={2.2} /></a>
 		<h1>AGP-Bericht</h1>
-		<div class="date-controls">
-			<label>
-				Von
-				<input type="date" bind:value={start} onchange={() => invalidateReport()} />
-			</label>
-			<label>
-				Bis
-				<input type="date" bind:value={end} onchange={() => invalidateReport()} />
-			</label>
-			<button class="btn-primary" onclick={loadReport} disabled={loading}>
-				{loading ? 'Lade...' : 'Bericht erstellen'}
-			</button>
-		</div>
+	</header>
+	<Segments label="Zeitraum" options={PRESETS} value={preset} onselect={selectPreset} />
+	<div class="dates">
+		<label class="c-field">
+			Von
+			<input type="date" bind:value={start} onchange={() => invalidateReport()} />
+		</label>
+		<label class="c-field">
+			Bis
+			<input type="date" bind:value={end} onchange={() => invalidateReport()} />
+		</label>
 	</div>
 
-	{#if error}
-		<div class="error" role="alert">{error}</div>
+	{#if error}<p class="c-error" role="alert">{error}</p>{/if}
+	{#if !report}
+		<button class="c-primary" type="button" onclick={loadReport} disabled={loading}>
+			{loading ? 'Bericht wird erstellt …' : 'Bericht erstellen'}
+		</button>
+	{:else if iosStandalone}
+		{#if pdfBlob}
+			<button class="c-primary" type="button" onclick={sharePdf}>PDF teilen oder drucken</button>
+		{:else}
+			<button class="c-primary" type="button" onclick={preparePdf} disabled={pdfBusy}>
+				{pdfBusy ? 'PDF wird erstellt …' : 'PDF erstellen'}
+			</button>
+		{/if}
+		{#if pdfError}<p class="c-error" role="alert">{pdfError}</p>{/if}
+		<p class="c-hint" role="status">
+			Auf dem iPhone kommt der Bericht als PDF. Über „Teilen“ kannst du ihn drucken, sichern oder
+			verschicken.
+		</p>
+		<a class="c-row" href={safariUrl} target="_blank" rel="noopener">In Safari öffnen</a>
+	{:else}
+		<button class="c-primary" type="button" onclick={handlePrint}>
+			Drucken oder als PDF sichern
+		</button>
 	{/if}
 </div>
 
 {#if report}
-	<div class="report-print-controls no-print">
-		{#if iosStandalone}
-			{#if pdfBlob}
-				<button class="btn-print" onclick={sharePdf}>PDF teilen / drucken</button>
-			{:else}
-				<button class="btn-print" onclick={preparePdf} disabled={pdfBusy}>
-					{pdfBusy ? 'PDF wird erstellt …' : 'PDF erstellen'}
-				</button>
-			{/if}
-			{#if pdfError}
-				<p class="error" role="alert">{pdfError}</p>
-			{/if}
-			<p class="print-hint" role="status">
-				iOS druckt seit Version 27 nicht mehr direkt aus der Home-Screen-App. Der Bericht kommt hier
-				als PDF — über „Teilen“ lässt er sich drucken, in Dateien sichern oder verschicken.
-				<a href={safariUrl} target="_blank" rel="noopener">In Safari öffnen</a>
-			</p>
-		{:else}
-			<button class="btn-print" onclick={handlePrint}>Drucken / PDF</button>
-		{/if}
-	</div>
 	<ReportView {report} />
-{:else if !loading && !error}
-	<div class="empty">Keine Daten für diesen Zeitraum.</div>
 {/if}
 
 <style>
-	.report-page {
-		padding: calc(env(safe-area-inset-top, 0px) + 1rem) 1rem 1rem;
+	.controls {
 		max-width: 1200px;
 		margin: 0 auto;
+		padding: calc(env(safe-area-inset-top, 0px) + 8px) 24px 24px;
+		background: var(--paper);
 	}
 
-	.report-controls {
+	header {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		gap: 1rem;
-		margin-bottom: 1rem;
+		min-height: 60px;
+		gap: 6px;
+	}
+
+	header a {
+		display: grid;
+		width: 44px;
+		height: 44px;
+		place-items: center;
+		margin-left: -14px;
 	}
 
 	h1 {
-		font-size: 1.5rem;
-		margin: 0;
+		color: var(--ink);
+		font-size: 28px;
+		letter-spacing: -0.015em;
 	}
 
-	.date-controls {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		flex-wrap: wrap;
-	}
-
-	.date-controls label {
-		display: flex;
-		align-items: center;
-		gap: 0.25rem;
-		font-size: 0.9rem;
-	}
-
-	.date-controls input[type='date'] {
-		padding: 0.4rem;
-		border: 1px solid var(--color-border, #ccc);
-		border-radius: 4px;
-		background: var(--color-surface, #fff);
-		color: var(--color-text, #000);
-	}
-
-	.btn-primary {
-		padding: 0.5rem 1rem;
-		background: var(--color-primary, #3b82f6);
-		color: white;
-		border: none;
-		border-radius: 6px;
-		cursor: pointer;
-		font-size: 0.9rem;
-	}
-
-	.btn-primary:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-
-	.btn-print {
-		display: inline-block;
-		text-decoration: none;
-		padding: 0.5rem 1.5rem;
-		background: var(--color-primary, #3b82f6);
-		color: white;
-		border: none;
-		border-radius: 6px;
-		cursor: pointer;
-		font-size: 1rem;
-		font-weight: 600;
-	}
-
-	.report-print-controls {
-		padding: 0.5rem 1rem;
-		text-align: right;
-		max-width: 1200px;
-		margin: 0 auto;
-	}
-
-	.print-hint {
-		margin: 0.5rem 0 0;
-		padding: 0.6rem 0.9rem;
-		background: #fef3c7;
-		color: #78350f;
-		border-radius: 6px;
-		font-size: 0.9rem;
-		line-height: 1.4;
-		text-align: left;
-	}
-
-	.error {
-		padding: 0.75rem;
-		background: #fee2e2;
-		color: #991b1b;
-		border-radius: 6px;
-		margin-bottom: 1rem;
-	}
-
-	.empty {
-		text-align: center;
-		padding: 3rem;
-		color: var(--color-text-muted, #888);
+	.dates {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 16px;
+		margin-top: 12px;
 	}
 
 	@media print {
-		.no-print,
-		.report-page,
-		.report-print-controls {
+		.no-print {
 			display: none !important;
 		}
 	}

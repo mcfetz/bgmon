@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '#lib/next/theme.css';
 	import '#lib/next/controls.css';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { accentStyle, THEME_EVENT } from '#lib/next/accent.js';
@@ -10,14 +10,20 @@
 	import { BASE, HOME } from '#lib/next/paths.js';
 	import Sheet from '#lib/next/Sheet.svelte';
 	import { setShell, Shell } from '#lib/next/shell.svelte.js';
+	import { VersionWatch } from '#lib/next/version.svelte.js';
 
 	let { children } = $props();
 
 	const shell = setShell(new Shell());
 	const live = shell.live;
+	const version = new VersionWatch();
 
 	const path = $derived(page.url.pathname.replace(/\/$/, '') || '/');
 	const home = $derived(path === HOME);
+	const guest = $derived(path === `${BASE}/login` || path.startsWith(`${BASE}/family/`));
+	const big = $derived(path === `${BASE}/gross`);
+	const zone = $derived(shell.zone ?? (home || big ? live.zone : 'calm'));
+	const critical = $derived(zone === 'crit' || (!guest && live.zone === 'crit'));
 	const open = $derived(shell.sheet !== null || shell.entryOpen);
 
 	let accent = $state('');
@@ -41,7 +47,19 @@
 			system.removeEventListener('change', readTheme);
 		};
 	});
-	onMount(() => live.start(() => goto(`/login?next=${encodeURIComponent(page.url.pathname)}`)));
+	$effect(() => {
+		if (guest) return;
+		return untrack(() => {
+			const stopLive = live.start(() =>
+				goto(`${BASE}/login?next=${encodeURIComponent(page.url.pathname)}`)
+			);
+			const stopVersion = version.start();
+			return () => {
+				stopLive();
+				stopVersion();
+			};
+		});
+	});
 	afterNavigate(shell.close);
 
 	function onSaved(message: string) {
@@ -58,33 +76,36 @@
 	</a>
 {/snippet}
 
-<div
-	class="nx"
-	data-zone={home ? live.zone : 'calm'}
-	class:behind={open}
-	style={live.zone === 'crit' ? undefined : accent}
->
+<div class="nx" data-zone={zone} class:behind={open} style={critical ? undefined : accent}>
 	<div class="screen" inert={open}>
-		{#if !home && live.zone === 'crit' && live.last}
+		{#if !home && !big && !guest && live.zone === 'crit' && live.last}
 			<a class="crit" href={HOME}>Kritisch tief: {Math.round(live.last.v)} mg/dL</a>
 		{/if}
 		{#key path}
 			<main>{@render children()}</main>
 		{/key}
-		<nav aria-label="Hauptnavigation" bind:clientHeight={shell.tabsHeight}>
-			{@render tab('drop', 'Jetzt', HOME)}
-			{@render tab('history', 'Verlauf', `${BASE}/verlauf`)}
-			<button
-				class="plus"
-				type="button"
-				aria-label="Neuer Eintrag"
-				onclick={() => shell.openEntry()}
-			>
-				<Icon name="plus" size={26} weight={2.4} />
-			</button>
-			{@render tab('trends', 'Trends', `${BASE}/trends`)}
-			{@render tab('more', 'Mehr', `${BASE}/mehr`)}
-		</nav>
+		{#if version.changed && !open && !big && !guest}
+			<div class="update" role="status">
+				<span>Neue Version</span>
+				<button type="button" onclick={() => location.reload()}>Laden</button>
+			</div>
+		{/if}
+		{#if !big && !guest}
+			<nav aria-label="Hauptnavigation" bind:clientHeight={shell.tabsHeight}>
+				{@render tab('drop', 'Jetzt', HOME)}
+				{@render tab('history', 'Verlauf', `${BASE}/verlauf`)}
+				<button
+					class="plus"
+					type="button"
+					aria-label="Neuer Eintrag"
+					onclick={() => shell.openEntry()}
+				>
+					<Icon name="plus" size={26} weight={2.4} />
+				</button>
+				{@render tab('trends', 'Trends', `${BASE}/trends`)}
+				{@render tab('more', 'Mehr', `${BASE}/mehr`)}
+			</nav>
+		{/if}
 	</div>
 
 	{#if shell.entryOpen}
@@ -161,6 +182,25 @@
 		font-size: 16px;
 		font-weight: 650;
 		text-decoration: none;
+	}
+
+	.update {
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: space-between;
+		margin: 0 16px;
+		padding-left: 18px;
+		border-radius: 22px;
+		background: var(--press);
+		font-size: 15px;
+		font-weight: 550;
+	}
+
+	.update button {
+		height: 44px;
+		padding: 0 18px;
+		font-weight: 650;
 	}
 
 	nav {

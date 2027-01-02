@@ -111,6 +111,40 @@ def points(minutes):
              "lower_bound": 130 - m / 3, "upper_bound": 150 + m} for m in range(5, minutes + 1, 5)]
 
 
+def report(start, end):
+    first, last = (datetime.fromisoformat(d) for d in (start, end))
+    dates = [(first + timedelta(days=i)).date().isoformat() for i in range((last - first).days + 1)]
+    day = {"weekday": "Mo", "carbs_total": 120, "rapid_insulin_total": 18, "basal_insulin_total": 14,
+           "total_insulin": 32, "low_events": 0, "data_coverage_percent": 97}
+    curve = {"p5": 80, "p25": 110, "p50": 140, "p75": 170, "p95": 210}
+    shares = {"time_below_54_percent": 0.5, "time_54_70_percent": 2.6, "time_70_180_percent": 78.4,
+              "time_180_250_percent": 15, "time_above_250_percent": 3.5}
+    return {
+        "patient_name": "Testperson", "generated_at": f"{end}T08:00:00+01:00",
+        "timezone": "Europe/Berlin", "period": {"start": start, "end": end, "num_days": len(dates)},
+        "glucose_stats": {"mean": 142, "tir_percent": 78.4, "tir_below": 3.1, "tir_above": 18.5,
+                          "gmi": 6.7, "gmi_mmol_mol": 50, "cv_percent": 27, "std_dev": 38,
+                          "readings": 4000, "min_val": 61, "max_val": 244,
+                          "data_coverage_percent": 97, **shares},
+        "agp_curve": [{"bucket_index": i, "time_label": f"{i:02d}:00", **curve} for i in range(24)],
+        "daily_profiles": [{"date": d, "readings": [], "avg": 142, **day} for d in dates],
+        "monthly_overview": [{"date": d, "avg_sgv": 142, "reading_count": 280, **day}
+                             for d in dates],
+        "daily_protocols": [{"date": d, "weekday": "Mo", "intervals": [], "markers": [],
+                             "marker_count": 0, "markers_truncated": False, "setting_changes": []}
+                            for d in dates],
+        "snapshot": {"mean_sgv": 142, "gmi": 6.7, "gmi_mmol_mol": 50, "tir_percent": 78.4,
+                     "below_percent": 3.1, "above_percent": 18.5, "low_events_count": 0,
+                     "low_events_avg_duration_minutes": None, "data_coverage_percent": 97,
+                     "carbs_daily_avg": 120, "rapid_insulin_daily_avg": 18,
+                     "basal_insulin_daily_avg": 14, "total_insulin_daily_avg": 32,
+                     "coverage_profile": [], "low_events": [], "low_events_truncated": False},
+        "meal_profile": [], "daily_pattern": [],
+        "weekly_overview": [{"date": d, "avg_sgv": 142, "reading_count": 280, **day}
+                            for d in dates],
+    }
+
+
 def answer(method, path, query, role, low):
     if method != "GET":
         if path.endswith(("/ml/train", "/ml/evaluate")):
@@ -140,6 +174,8 @@ def answer(method, path, query, role, low):
     if path == "/api/dashboard/predictions/history":
         return [{"timestamp": iso(NOW - timedelta(minutes=m)),
                  "predicted_sgv": sgv(NOW - timedelta(minutes=m)) + 12} for m in range(1400, 0, -5)]
+    if path == "/api/report":
+        return report(query["start"][0], query["end"][0])
     if path.startswith("/api/family/"):
         return {"current": reading(NOW, low), "stats": STATS}
     if "/ml/" in path:

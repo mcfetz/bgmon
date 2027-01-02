@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { GlucoseReading } from '#lib/api/dashboard.js';
 	import type { LogEntry } from '#lib/api/log.js';
 	import Curve from '#lib/next/Curve.svelte';
@@ -18,6 +18,7 @@
 		DEFAULT_FILTERS,
 		FILTER_LABEL,
 		groupByDay,
+		insulinWindows,
 		rangeLabel,
 		rangeOf,
 		type Filters,
@@ -52,10 +53,15 @@
 	let filters = $state<Filters>({ ...DEFAULT_FILTERS });
 	let selected = $state.raw<LogEntry | null>(null);
 	let latest = 0;
+	let actionHours = $state<number | null>(null);
+	let showForecasts = $state(false);
+	let forecasts = $state.raw<Sample[]>([]);
 
 	const waiting = $derived($pendingLogEntries.length);
 	const range = $derived(rangeOf(span, offset, live.clock));
 	const label = $derived(rangeLabel(span, range, live.clock));
+	const today = $derived(span === 'day' && offset === 0);
+	const windows = $derived(span === 'day' && actionHours ? insulinWindows(logs, actionHours) : []);
 	const marks = $derived(span === 'day' ? marksFrom(logs.filter(isOwnEntry)) : []);
 	const value = $derived(
 		scrub === null || isInGap(samples, scrub, gapLimit(samples)) ? null : sampleAt(samples, scrub)
@@ -126,6 +132,32 @@
 		untrack(() => void load());
 	});
 
+	onMount(async () => {
+		const settings = await request<{ insulin_action_hours: number }>('/api/settings/global');
+		if (settings.ok) actionHours = settings.data.insulin_action_hours;
+	});
+
+	$effect(() => {
+		if (!today || !showForecasts) return;
+		void live.last?.t;
+		let outdated = false;
+		void request<{ timestamp: string; predicted_sgv: number }[]>(
+			'/api/dashboard/predictions/history?horizon=30&hours=24'
+		).then((result) => {
+			if (outdated) return;
+			if (result.ok) {
+				forecasts = result.data.map((p) => ({
+					t: new Date(p.timestamp).getTime(),
+					v: p.predicted_sgv
+				}));
+			} else {
+				showForecasts = false;
+				shell.say(result.error);
+			}
+		});
+		return () => (outdated = true);
+	});
+
 	function edit(log: LogEntry) {
 		selected = log;
 		shell.open('Eintrag', editor);
@@ -175,6 +207,8 @@
 			now={range.full.getTime()}
 			hours={range.hours}
 			ahead={0}
+			{windows}
+			compare={today && showForecasts ? forecasts : []}
 			valueText={reading || label}
 			bind:scrub
 		/>
@@ -183,6 +217,13 @@
 	{#if error}
 		<p class="c-error" role="alert">{error}</p>
 		<button class="c-secondary" type="button" onclick={load}>Erneut versuchen</button>
+	{/if}
+
+	{#if today}
+		<label class="c-row">
+			<span>Frühere Prognosen (30 min)</span>
+			<input class="c-switch" type="checkbox" bind:checked={showForecasts} />
+		</label>
 	{/if}
 
 	<div class="filters" role="group" aria-label="Einträge filtern">

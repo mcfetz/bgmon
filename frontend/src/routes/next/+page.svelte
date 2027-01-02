@@ -2,6 +2,7 @@
 	import { slide } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { pendingLogEntries, sortLogsByCreatedAtDesc } from '#lib/stores/pendingLogs.js';
+	import Arrow from '#lib/next/Arrow.svelte';
 	import Curve from '#lib/next/Curve.svelte';
 	import Digits from '#lib/next/Digits.svelte';
 	import Icon from '#lib/next/Icon.svelte';
@@ -21,6 +22,7 @@
 		ZONE_LABEL,
 		zoneOf
 	} from '#lib/next/glucose.js';
+	import { BASE } from '#lib/next/paths.js';
 	import { getShell } from '#lib/next/shell.svelte.js';
 
 	const shell = getShell();
@@ -131,23 +133,10 @@
 </header>
 
 <section class="hero" class:scrubbing={scrub !== null}>
-	<div class="reading">
+	<a class="reading" href="{BASE}/gross" aria-label="Große Anzeige öffnen">
 		<Digits {value} quick={scrub !== null} />
-		{#if trend}
-			<svg
-				class="arrow"
-				viewBox="0 0 46 46"
-				style:transform="rotate({trend.angle}deg)"
-				aria-hidden="true"
-			>
-				<path
-					d={trend.double
-						? 'M5 14h30M5 32h30M26 6l8 8-8 8M26 24l8 8-8 8'
-						: 'M6 23h33M26 10l13 13-13 13'}
-				/>
-			</svg>
-		{/if}
-	</div>
+		{#if trend}<Arrow {trend} />{/if}
+	</a>
 	<p class="sr" aria-live="polite">{spoken}</p>
 	<div class="meta">
 		<span>mg/dL</span>
@@ -282,20 +271,7 @@
 		gap: 16px;
 	}
 
-	.arrow {
-		width: 46px;
-		height: 46px;
-		fill: none;
-		stroke: var(--zone);
-		stroke-linecap: round;
-		stroke-linejoin: round;
-		stroke-width: 4.5;
-		transition:
-			transform 0.8s var(--spring),
-			opacity 0.25s;
-	}
-
-	.scrubbing .arrow {
+	.scrubbing :global(.arrow) {
 		opacity: 0;
 	}
 

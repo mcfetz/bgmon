@@ -3,6 +3,10 @@
 Für ein Coding-Modell, das das Projekt nicht kennt. Jede Aufgabe ist einzeln umsetzbar.
 **Immer genau eine Aufgabe bearbeiten, dann stoppen und berichten.**
 
+**Stand 2. Januar 2027:** Alle Aufgaben außer U1 sind umgesetzt. Die Beschreibungen bleiben als Referenz für das erwartete Verhalten.
+
+**Modelle:** Claude direkt von Anthropic über die `claude`-CLI, nicht über opencode.
+
 ## 1. Feste Regeln
 
 1. Branch ist `feat/frontend-next`. Nie auf `main` arbeiten, nie mergen, nie force-pushen.
@@ -99,7 +103,7 @@ Kurve, Blättern und Laden sind dort fertig und bleiben unverändert.
 
 **Abnahme `/next/verlauf`:** „Pasta“ sichtbar, „Alarm: hoch“ nicht; nach Tipp auf „Alarme“ schon. Nach „Woche“ gibt es mehrere Tage.
 
-### V2 Eintrag bearbeiten und löschen (Sonnet)
+### V2 Eintrag bearbeiten und löschen (erledigt)
 **Dateien:** neu `src/lib/next/LogEditor.svelte`, ändern `src/routes/next/verlauf/+page.svelte`.
 
 - Tipp auf eine Zeile öffnet das Blatt über `shell.open('Eintrag', snippet)`. `LogList` hat dafür schon `onselect`, in der Seite ist es noch leer.
@@ -111,7 +115,7 @@ Kurve, Blättern und Laden sind dort fertig und bleiben unverändert.
 
 **Abnahme:** Menge von „Pasta“ auf `5` → genau ein `PATCH /api/log/1` mit `{"value": 5}`. Löschen sendet erst beim zweiten Tipp. Die Notiz „KE-Faktor von …“ zeigt keine Felder.
 
-### V3 Wirkdauer und frühere Prognosen (Haiku)
+### V3 Wirkdauer und frühere Prognosen (erledigt)
 **Dateien:** `src/routes/next/verlauf/+page.svelte`.
 
 - `windows`: nur bei `span === 'day'`, `insulinWindows(logs, stunden)`, Stunden aus `GET /api/settings/global` → `insulin_action_hours`. Schlägt das Laden fehl, keine Balken.
@@ -119,7 +123,7 @@ Kurve, Blättern und Laden sind dort fertig und bleiben unverändert.
 
 **Abnahme:** Schalter an → gestrichelte zweite Linie im Bild. Nach „Zurückblättern“ ist der Schalter weg.
 
-### T1 Trends (Sonnet)
+### T1 Trends (erledigt)
 **Dateien:** `src/routes/next/trends/+page.svelte`, neu `src/lib/next/RangeBar.svelte`.
 
 - Oben `Segments` „Heute“, „7 Tage“, „14 Tage“, „30 Tage“. Laden mit `request<StatsData>('/api/dashboard/stats?start=…&end=…')`: Heute ab Mitternacht, sonst `jetzt − n Tage`. Schutz vor überholten Antworten wie in `verlauf/+page.svelte`.
@@ -144,7 +148,7 @@ Kurve, Blättern und Laden sind dort fertig und bleiben unverändert.
 
 **Abnahme `/next/trends`:** „78,4“, „6,7 %“, „12 Std. 30 min“, „Basalinsulin, 9 Tage“ sichtbar.
 
-### T2 Detailblätter (Haiku)
+### T2 Detailblätter (erledigt)
 **Dateien:** neu `src/lib/next/TrendDetail.svelte` (Props `tile`, `stats`, `prediction`), ändern `trends/+page.svelte`.
 Zeilen `tir`, `daily-score`, `streak`, `badges`, `prediction`, `insulin-stock` werden Knöpfe, die `shell.open(TILE_LABEL[tile], snippet)` aufrufen. `gmi`, `min-mean-max`, `readings` bleiben reine Anzeige.
 
@@ -156,7 +160,7 @@ Zeilen `tir`, `daily-score`, `streak`, `badges`, `prediction`, `insulin-stock` w
 
 **Abnahme:** Jedes Blatt öffnet sich ohne JS-Fehler, Serie zeigt „47 Std. 30 min“ als Rekord.
 
-### T3 Kacheln wählen (Haiku)
+### T3 Kacheln wählen (erledigt)
 **Dateien:** `trends/+page.svelte`.
 Knopf „Anpassen“ im Snippet `action` öffnet ein Blatt mit `c-switch` je `TILE_ORDER`.
 
@@ -166,7 +170,7 @@ Knopf „Anpassen“ im Snippet `action` öffnet ein Blatt mit `c-switch` je `TI
 
 **Abnahme:** GMI aus → `PUT` enthält `graph` und `logbook`, aber nicht `gmi`; die Zeile verschwindet.
 
-### M1 Übersicht Mehr (Haiku)
+### M1 Übersicht Mehr (erledigt)
 **Dateien:** `src/routes/next/mehr/+page.svelte`; Platzhalterseiten nicht anlegen, Links dürfen bis zur jeweiligen Aufgabe ins Leere gehen.
 Vier `c-group` mit `a.c-row` und `Icon name="next"` rechts:
 
@@ -180,7 +184,7 @@ Unten `c-hint` mit Version aus `GET /api/version`.
 
 **Abnahme `/next/mehr`:** mit `--role patient` fehlen Benutzer, Prognose und Vorräte.
 
-### M2 Behandlung (Sonnet, Durchsicht Pflicht)
+### M2 Behandlung (erledigt)
 **Dateien:** neu `src/routes/next/mehr/behandlung/+page.svelte`.
 Diese Werte steuern Insulin-Vorschläge.
 
@@ -194,7 +198,7 @@ Diese Werte steuern Insulin-Vorschläge.
 
 **Abnahme `/next/mehr/behandlung`:** KE-Faktor `1,4` → genau ein POST mit `{"factor": 1.4}`. Wert `0` → Fehler, kein POST. Ohne Änderung kein POST. `--role patient`: nur ein Eingabefeld.
 
-### M3 Vorräte (Haiku)
+### M3 Vorräte (erledigt)
 **Dateien:** neu `src/routes/next/mehr/vorraete/+page.svelte`.
 Felder `insulin_stock`, `basal_stock` (Einheiten), `needle_stock`, `sensor_stock` (Stück, ganze Zahlen), `low_stock_days` (1 bis 365, ganze Zahl, Pflicht). Laden und Speichern über `/api/settings/global`.
 
@@ -205,7 +209,7 @@ Felder `insulin_stock`, `basal_stock` (Einheiten), `needle_stock`, `sensor_stock
 
 **Abnahme:** Sensoren `3` → POST-Body exakt `{"sensor_stock": 3}`. Sensoren leer → `{"sensor_stock": null}`.
 
-### M4 Darstellung (Haiku)
+### M4 Darstellung (erledigt)
 **Dateien:** neu `src/routes/next/mehr/darstellung/+page.svelte`, neu `src/lib/next/accent.ts`, ändern `src/routes/next/+layout.svelte`.
 
 - `Segments` Automatisch/Hell/Dunkel → `color_mode` `auto|light|dark`, wirkt sofort: `data-theme` am `document.documentElement` setzen, bei `auto` entfernen; `localStorage['bgmon_color_mode']`.
@@ -217,7 +221,7 @@ Felder `insulin_stock`, `basal_stock` (Einheiten), `needle_stock`, `sensor_stock
 
 **Abnahme:** „Dunkel“ → Seite wird sofort dunkel, PUT `{"color_mode": "dark"}`.
 
-### M5 Alarmprofile (Sonnet, Durchsicht Pflicht)
+### M5 Alarmprofile (erledigt)
 **Dateien:** neu `src/routes/next/mehr/profile/+page.svelte`, neu `src/lib/next/ProfileEditor.svelte`.
 
 - Liste aus `GET /api/notifications/profiles` (`id, name, icon, start_time, assignments[], webhook_token`). Aktives Profil (`live.profileId`) mit „aktiv“. Tipp öffnet den Editor als Blatt.
@@ -232,7 +236,7 @@ Felder `insulin_stock`, `basal_stock` (Einheiten), `needle_stock`, `sensor_stock
 
 **Abnahme:** Profil „Tag“, Tief auf Anruf → PATCH enthält genau `high: push`, `critical_low: call`, `low: call`.
 
-### M6 Push und Anrufe (Haiku)
+### M6 Push und Anrufe (erledigt)
 **Dateien:** neu `src/routes/next/mehr/push/+page.svelte`, neu `src/routes/next/mehr/anrufe/+page.svelte`.
 
 - Push: `!pushSupported()` → „Push geht nur in der installierten App über HTTPS.“ Sonst Status aus `pushActive()`, Schlüssel vorab aus `GET /api/alarms/vapid-public-key`. Leer → „Push ist auf diesem Server nicht eingerichtet.“ Ein-/Ausschalten mit `enablePush(key)`/`disablePush()`, **direkt im Klick, vorher kein `await`**. Test: `POST /api/alarms/test-push`.
@@ -240,7 +244,7 @@ Felder `insulin_stock`, `basal_stock` (Einheiten), `needle_stock`, `sensor_stock
 
 **Abnahme:** Testanruf sendet erst beim zweiten Tipp. Beide Seiten ohne JS-Fehler.
 
-### M7 Konto (Haiku)
+### M7 Konto (erledigt)
 **Dateien:** neu `src/routes/next/mehr/konto/+page.svelte`.
 Laden aus `/api/auth/me`. Drei getrennte Formulare mit eigenem Knopf und eigener Fehlermeldung:
 
@@ -252,13 +256,13 @@ Abmelden: `c-danger`, zwei Tipps, `logout()` aus `#lib/auth.js`. Warten noch Ein
 
 **Abnahme:** ungleiche Passwörter → Fehler, kein POST.
 
-### M8 Benutzer (Haiku)
+### M8 Benutzer (erledigt)
 **Dateien:** neu `src/routes/next/mehr/benutzer/+page.svelte`.
 `GET /api/users` (ohne Schrägstrich am Ende). Nur `admin`, sonst Hinweis statt Inhalt. Anlegen: `POST /api/users` `{email, password, role, display_name}`, Passwort mindestens 6 Zeichen, Rolle Begleitung (`observer`) oder Patient (`patient`). **Gibt es schon einen Patienten, „Patient“ nicht anbieten.** Keine Rollenänderung, kein Löschen.
 
 **Abnahme:** Auswahl „Patient“ fehlt mit den Testdaten; Anlegen sendet `role: observer`.
 
-### M9 Prognose-Training (Haiku)
+### M9 Prognose-Training (erledigt)
 **Dateien:** neu `src/routes/next/mehr/prognose/+page.svelte`.
 Nur `admin`. Zwei Knöpfe über `runJob('train' | 'evaluate', onProgress, signal)`. `AbortController` in `onMount` anlegen und beim Verlassen abbrechen; bei `error === ''` nichts anzeigen. Währenddessen beide gesperrt, Fortschritt mit `progressPct`, `stageLabel`, `fmtDuration` aus `#lib/mlProgress.js`.
 
@@ -267,23 +271,23 @@ Nur `admin`. Zwei Knöpfe über `runJob('train' | 'evaluate', onProgress, signal
 
 **Abnahme:** Klick auf Training sendet genau einen POST auf `/api/settings/ml/train`.
 
-### M10 Hilfe und Was ist neu (Haiku)
+### M10 Hilfe und Was ist neu (erledigt)
 **Dateien:** neu `src/routes/next/mehr/hilfe/+page.svelte`, neu `src/routes/next/mehr/neu/+page.svelte`.
 
 - Hilfe: `<details>` mit `<summary class="c-row">`. Themen: Werte und Farben, Eintragen, Verlauf, Alarme und Push, Prognose, Familienansicht. Nur beschreiben, was es in `/next` gibt. Farben: Grün im Ziel, Gelb hoch, Orange tief, Rot kritisch, Grau veraltet.
 - Was ist neu: `getVisibleWhatsNewEntries(version)` und `markVisibleWhatsNewSeen(version)` aus `#lib/whatsNew/`, Version aus `/api/version`.
 
-### R1 Login (Haiku)
+### R1 Login (erledigt)
 **Dateien:** neu `src/routes/next/login/+page.svelte`, ändern `src/routes/next/+layout.svelte`.
 Logik aus `src/routes/login/+page.svelte` übernehmen, inklusive `safeLoginTarget`, Ziel ohne `next`: `HOME`. Auf `${BASE}/login` zeigt das Layout nur die Seite: keine Tableiste, **kein `live.start`**. Nach dem Login muss `live.start` laufen, also als `$effect` abhängig von „ist Login-Seite“, mit Aufräumfunktion. Die 401-Umleitung zeigt auf `${BASE}/login`. Falsches Passwort: „E-Mail oder Passwort stimmt nicht.“
 
 **Abnahme:** `/next/login` löst keine `/api/dashboard`-Anfragen aus.
 
-### R2 Hinweis auf neue Version (Haiku)
+### R2 Hinweis auf neue Version (erledigt)
 **Dateien:** neu `src/lib/next/version.svelte.ts`, ändern `src/routes/next/+layout.svelte`.
 `GET /api/version` beim Start, alle 5 Minuten und bei Rückkehr in die App. Weicht sie von der **beim Start gelesenen** ab, Leiste über der Tableiste: „Neue Version“ mit „Laden“ → `location.reload()`. Nie automatisch neu laden und nicht zeigen, solange ein Blatt offen ist. Kein `localStorage`.
 
-### R3 Große Anzeige und 120 Minuten (Sonnet)
+### R3 Große Anzeige und 120 Minuten (erledigt)
 **Dateien:** neu `src/routes/next/gross/+page.svelte`, ändern `src/routes/next/+page.svelte`, `src/routes/next/+layout.svelte`.
 
 - Tipp auf die große Zahl → `${BASE}/gross`: Zahl bildschirmfüllend mit `Digits`, Pfeil, Alter, Prognose für 30, 60, 120 min. Ohne Tableiste, mit Schließen-Knopf. `data-zone` wie auf der Startseite.
@@ -291,11 +295,11 @@ Logik aus `src/routes/login/+page.svelte` übernehmen, inklusive `safeLoginTarge
 - Veraltet: grau, Text „Veraltet“, keine Prognose.
 - 120 min per `fetchPrediction(120)` nur auf dieser Seite, **letzter Punkt**. Die Kurve auf „Jetzt“ bleibt bei 60 min.
 
-### R4 Familienansicht (Haiku)
+### R4 Familienansicht (erledigt)
 **Dateien:** neu `src/routes/next/family/[...token]/+page.svelte`, ändern `src/routes/next/+layout.svelte` (ohne Tableiste und `live.start`, wie R1).
 Öffentlich und ohne Login: nur `fetch('/api/family/<token>')`, **nie `apiFetch`**. Alle 30 Sekunden. Zahl, Pfeil (`trendOf`), Alter, Durchschnitt, Zielbereich. **Älter als 15 Minuten: grau und „Veraltet“** (fehlt in der alten Ansicht). Feste Grenzen 54/70/180/250 über `zoneOf`.
 
-### R5 Bericht (Haiku)
+### R5 Bericht (erledigt)
 **Dateien:** `src/routes/report/+page.svelte`, nur Markup und Styles innerhalb von `.no-print`.
 Kopf mit Zurück zu `${BASE}/trends`, Schnellwahl 7/14/30 Tage, Datumsfelder, Knöpfe im neuen Stil. `theme.css` und `controls.css` importieren, `.nx` nur um den Bedienteil. `ReportView`, Drucken, PDF und Teilen unverändert.
 
