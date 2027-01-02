@@ -11,7 +11,7 @@ Für ein Coding-Modell, das das Projekt nicht kennt. Jede Aufgabe ist einzeln um
 4. Alte Oberfläche (`src/routes/+page.svelte`, `src/lib/components/`) ist nur Lesequelle. Nichts daraus importieren, außer es steht in der Aufgabe.
 5. Fachliche Logik (Dosis, Grenzwerte, Zeiträume, Prüfungen) **nie neu schreiben**. Sie liegt fertig und getestet in `src/lib/next/*.ts`.
 6. Keine Code-Kommentare. Texte auf Deutsch, per Du, kurz. Keine Emojis außer den Symbolen, die aus Daten kommen.
-7. Gespeichert wird erst nach erfolgreicher Antwort. Fehler sichtbar mit `class="c-error" role="alert"`. Nie einen Standardwert anzeigen, wenn das Laden scheiterte: dann Fehler und „Erneut versuchen“, kein Formular.
+7. Zum Laden `request()` benutzen: Die Funktionen in `#lib/api/*.js` liefern bei Serverfehlern still `[]` oder `null`. Gespeichert wird erst nach erfolgreicher Antwort. Fehler sichtbar mit `class="c-error" role="alert"`. Nie einen Standardwert anzeigen, wenn das Laden scheiterte: dann Fehler und „Erneut versuchen“, kein Formular.
 8. Tests nur mit `next-check.py` (simulierte API). Nie gegen Port 5004 oder die Produktion schreiben.
 
 **Stoppen und melden**, wenn eine Prüfung nach drei Versuchen rot bleibt, ein Feld der API anders heißt als hier beschrieben oder die Aufgabe einer Regel widerspricht.
@@ -85,7 +85,7 @@ In Snippets für Blätter beginnt der Inhalt mit `<h2>`. `h2` im Blatt: `padding
 
 Reihenfolge einhalten. „Modell“ ist die Empfehlung.
 
-### V1 Logbuch im Verlauf (Sonnet)
+### V1 Logbuch im Verlauf (erledigt)
 **Dateien:** neu `src/lib/next/LogList.svelte`, ändern `src/routes/next/verlauf/+page.svelte`.
 Kurve, Blättern und Laden sind dort fertig und bleiben unverändert.
 
@@ -102,7 +102,7 @@ Kurve, Blättern und Laden sind dort fertig und bleiben unverändert.
 ### V2 Eintrag bearbeiten und löschen (Sonnet)
 **Dateien:** neu `src/lib/next/LogEditor.svelte`, ändern `src/routes/next/verlauf/+page.svelte`.
 
-- Tipp auf eine Zeile öffnet das Blatt über `shell.open('Eintrag', snippet)`.
+- Tipp auf eine Zeile öffnet das Blatt über `shell.open('Eintrag', snippet)`. `LogList` hat dafür schon `onselect`, in der Seite ist es noch leer.
 - `isEditable(log)`: Felder Menge (nicht bei Notiz, `inputmode="decimal"`, Start `decimal(log.value)`), Uhrzeit (`type="time"`, Start `timeInput(log.created_at)`), Notiz. Speichern: `editChanges(log, form, Date.now())`. Bei `error` anzeigen; bei leeren `changes` nur schließen; sonst `request('/api/log/' + log.id, 'PATCH', changes)`.
 - Nicht bearbeitbar: nur Anzeige von Zeit, Text und Menge, dazu der Satz „Dieser Eintrag lässt sich nicht ändern.“
 - Löschen: `c-danger`. Erster Tipp ändert den Text in „Wirklich löschen?“, erst der zweite sendet `request('/api/log/' + log.id, 'DELETE')`.
@@ -122,7 +122,7 @@ Kurve, Blättern und Laden sind dort fertig und bleiben unverändert.
 ### T1 Trends (Sonnet)
 **Dateien:** `src/routes/next/trends/+page.svelte`, neu `src/lib/next/RangeBar.svelte`.
 
-- Oben `Segments` „Heute“, „7 Tage“, „14 Tage“, „30 Tage“. Laden mit `fetchStatsRange(start, end)` aus `#lib/api/dashboard.js`: Heute ab Mitternacht, sonst `jetzt − n Tage`. Schutz vor überholten Antworten wie in `verlauf/+page.svelte`. `null` bedeutet Ladefehler.
+- Oben `Segments` „Heute“, „7 Tage“, „14 Tage“, „30 Tage“. Laden mit `request<StatsData>('/api/dashboard/stats?start=…&end=…')`: Heute ab Mitternacht, sonst `jetzt − n Tage`. Schutz vor überholten Antworten wie in `verlauf/+page.svelte`.
 - Hauptfläche: `tir_percent` groß (64 px, Gewicht 700) mit „im Zielbereich“, darunter `RangeBar` aus `tir_below`, `tir_percent`, `tir_above` (16 px hoch, rund, `--low`/`--ok`/`--high`, Breiten animiert) und den drei Zahlen als Text.
 - Darunter `c-row`-Zeilen in der Reihenfolge `TILE_ORDER` mit `TILE_LABEL`, Wert rechts:
 

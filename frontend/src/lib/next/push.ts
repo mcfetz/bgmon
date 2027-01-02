@@ -16,11 +16,20 @@ function toBase64(buffer: ArrayBuffer | null): string {
 }
 
 async function registration(): Promise<ServiceWorkerRegistration> {
-	return navigator.serviceWorker.ready;
+	return Promise.race([
+		navigator.serviceWorker.ready,
+		new Promise<never>((_, reject) =>
+			setTimeout(() => reject(new Error('service worker not ready')), 4000)
+		)
+	]);
 }
 
 export async function pushActive(): Promise<boolean> {
-	return (await (await registration()).pushManager.getSubscription()) !== null;
+	try {
+		return (await (await registration()).pushManager.getSubscription()) !== null;
+	} catch {
+		return false;
+	}
 }
 
 /** Muss direkt aus einem Tipp aufgerufen werden, sonst fragt iOS nicht nach der Erlaubnis. */
@@ -42,9 +51,13 @@ export async function enablePush(publicKey: string): Promise<Result<unknown>> {
 }
 
 export async function disablePush(): Promise<Result<unknown>> {
-	const subscription = await (await registration()).pushManager.getSubscription();
-	if (!subscription) return { ok: true, data: null };
-	const { endpoint } = subscription;
-	await subscription.unsubscribe();
-	return request('/api/alarms/unsubscribe', 'POST', { endpoint });
+	try {
+		const subscription = await (await registration()).pushManager.getSubscription();
+		if (!subscription) return { ok: true, data: null };
+		const { endpoint } = subscription;
+		await subscription.unsubscribe();
+		return await request('/api/alarms/unsubscribe', 'POST', { endpoint });
+	} catch {
+		return { ok: false, status: 0, error: 'Push ließ sich nicht ausschalten.' };
+	}
 }

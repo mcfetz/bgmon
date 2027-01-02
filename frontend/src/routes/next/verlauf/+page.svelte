@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { fetchHistoryRange } from '#lib/api/dashboard.js';
-	import { fetchLogsRange, type LogEntry } from '#lib/api/log.js';
+	import type { GlucoseReading } from '#lib/api/dashboard.js';
+	import type { LogEntry } from '#lib/api/log.js';
 	import Curve from '#lib/next/Curve.svelte';
 	import {
 		clockTime,
@@ -27,6 +27,7 @@
 	import LogList from '#lib/next/LogList.svelte';
 	import Page from '#lib/next/Page.svelte';
 	import Segments from '#lib/next/Segments.svelte';
+	import { request } from '#lib/next/request.js';
 	import { getShell } from '#lib/next/shell.svelte.js';
 	import { pendingLogEntries, sortLogsByCreatedAtDesc } from '#lib/stores/pendingLogs.js';
 
@@ -48,8 +49,9 @@
 	let error = $state('');
 	let scrub = $state<number | null>(null);
 	let filters = $state<Filters>({ ...DEFAULT_FILTERS });
-	let request = 0;
+	let latest = 0;
 
+	const waiting = $derived($pendingLogEntries.length);
 	const range = $derived(rangeOf(span, offset, live.clock));
 	const label = $derived(rangeLabel(span, range, live.clock));
 	const marks = $derived(span === 'day' ? marksFrom(logs.filter(isOwnEntry)) : []);
@@ -94,30 +96,31 @@
 
 	/** Antworten eines inzwischen verlassenen Zeitraums werden verworfen. */
 	async function load() {
-		const id = ++request;
+		const id = ++latest;
 		const { start, end } = rangeOf(span, offset, Date.now());
+		const query = new URLSearchParams({ start: start.toISOString(), end: end.toISOString() });
 		loading = true;
 		error = '';
-		try {
-			const [readings, entries] = await Promise.all([
-				fetchHistoryRange(start.toISOString(), end.toISOString()),
-				fetchLogsRange(start.toISOString(), end.toISOString())
-			]);
-			if (id !== request) return;
-			samples = readings
-				.flatMap((r) =>
-					r.sgv !== null && r.timestamp ? [{ t: new Date(r.timestamp).getTime(), v: r.sgv }] : []
-				)
-				.sort((a, b) => a.t - b.t);
-			logs = entries;
-		} catch {
-			if (id === request) error = 'Keine Verbindung zum Server.';
-		}
-		if (id === request) loading = false;
+		const [readings, entries] = await Promise.all([
+			request<GlucoseReading[]>(`/api/dashboard/history?${query}`),
+			request<LogEntry[]>(`/api/log/?${query}`)
+		]);
+		if (id !== latest) return;
+		loading = false;
+		if (!readings.ok) error = readings.error;
+		else if (!entries.ok) error = entries.error;
+		samples = readings.ok
+			? readings.data
+					.flatMap((r) =>
+						r.sgv !== null && r.timestamp ? [{ t: new Date(r.timestamp).getTime(), v: r.sgv }] : []
+					)
+					.sort((a, b) => a.t - b.t)
+			: [];
+		logs = entries.ok ? entries.data : [];
 	}
 
 	$effect(() => {
-		void [span, offset, shell.saved];
+		void [span, offset, shell.saved, waiting];
 		untrack(() => void load());
 	});
 

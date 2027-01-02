@@ -140,8 +140,16 @@ def answer(method, path, query, role, low):
     if path == "/api/dashboard/predictions/history":
         return [{"timestamp": iso(NOW - timedelta(minutes=m)),
                  "predicted_sgv": sgv(NOW - timedelta(minutes=m)) + 12} for m in range(1400, 0, -5)]
+    if path.startswith("/api/family/"):
+        return {"current": reading(NOW, low), "stats": STATS}
     if "/ml/" in path:
-        return {"status": "completed", "kind": "train", "results": [], "horizons": []}
+        return {"status": "completed", "kind": "train", "samples": 4200, "duration_s": 93,
+                "metrics": [{"horizon": m, "model_mae": 12.0 + m / 6, "baseline_mae": 16.0 + m / 5,
+                             "n_splits": 5} for m in (30, 60, 120)],
+                "summaries": [{"horizon": m, "mae": 13.0 + m / 6, "model_version": "test",
+                               "matched_points": 800, "completed_runs": 90, "run_count": 95}
+                              for m in (30, 60, 120)],
+                "quality": [], "versions": [], "window_days": 14, "evaluated_runs": 285}
     table = {
         "/api/auth/me": {**USER, "role": role},
         "/api/dashboard/current": reading(NOW, low),

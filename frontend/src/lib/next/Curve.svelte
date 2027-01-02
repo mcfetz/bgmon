@@ -296,7 +296,6 @@
 
 			{#each [limits.high, limits.low] as limit (limit)}
 				<line class="limit" x1="0" x2={width} y1={y(limit)} y2={y(limit)} />
-				<text x={width - 12} y={y(limit) - 6} text-anchor="end">{limit}</text>
 			{/each}
 			{#each ticks as tick (tick.t)}
 				<text x={tick.x} y={base + 41} text-anchor="middle">{tick.text}</text>
@@ -320,6 +319,10 @@
 			{/if}
 			{#each lines as line, index (index)}
 				<path class="line" d={line.d} stroke="url(#{uid}-levels)" />
+			{/each}
+
+			{#each [limits.high, limits.low] as limit (limit)}
+				<text class="level" x={width - 12} y={y(limit) - 6} text-anchor="end">{limit}</text>
 			{/each}
 
 			{#each dots as mark (mark.t)}
@@ -366,6 +369,13 @@
 		fill: var(--muted);
 		font-size: 12px;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.level {
+		paint-order: stroke;
+		stroke: var(--paper);
+		stroke-linejoin: round;
+		stroke-width: 4;
 	}
 
 	.limit {
