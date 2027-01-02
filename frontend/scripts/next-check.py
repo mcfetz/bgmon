@@ -244,7 +244,9 @@ def main():
 
             page.route(re.compile(r"^https?://[^/]+/(api/|health)"), handle)
             page.on("pageerror", lambda e, name=name: problems.append(f"{name}: JS-Fehler: {e}"))
-            page.goto(args.base + args.path, wait_until="networkidle")
+            reply = page.goto(args.base + args.path, wait_until="networkidle")
+            if reply and reply.status >= 400:
+                problems.append(f"{name}: Seite liefert HTTP {reply.status}, falscher Dev-Server?")
             page.wait_for_timeout(1800)
             page.screenshot(path=out / f"{name}.png")
             problems += [f"{name}: {x}" for x in page.evaluate(MEASURE)]
