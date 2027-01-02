@@ -52,6 +52,7 @@
 	let scrub = $state<number | null>(null);
 	let filters = $state<Filters>({ ...DEFAULT_FILTERS });
 	let selected = $state.raw<LogEntry | null>(null);
+	let markedId = $state<number | null>(null);
 	let latest = 0;
 	let actionHours = $state<number | null>(null);
 	let showForecasts = $state(false);
@@ -63,16 +64,6 @@
 	const today = $derived(span === 'day' && offset === 0);
 	const windows = $derived(span === 'day' && actionHours ? insulinWindows(logs, actionHours) : []);
 	const marks = $derived(span === 'day' ? marksFrom(logs.filter(isOwnEntry)) : []);
-	const value = $derived(
-		scrub === null || isInGap(samples, scrub, gapLimit(samples)) ? null : sampleAt(samples, scrub)
-	);
-	const reading = $derived.by(() => {
-		if (scrub === null) return '';
-		const day = span === 'week' ? `${dayLabel(new Date(scrub), live.clock)}, ` : '';
-		const text = value === null ? 'kein Wert' : `${Math.round(value)} mg/dL`;
-		return `${day}${clockTime(scrub)} Uhr: ${text}`;
-	});
-
 	const groups = $derived.by(() => {
 		const from = range.start.getTime();
 		const within = (log: LogEntry, to: Date) => {
@@ -88,8 +79,23 @@
 			live.clock
 		);
 	});
+	const markedLog = $derived(
+		groups.flatMap((group) => group.logs).find((log) => log.id === markedId)
+	);
+	const markedAt = $derived(markedLog ? new Date(markedLog.created_at).getTime() : null);
+	const at = $derived(scrub ?? markedAt);
+	const reading = $derived.by(() => {
+		if (at === null) return '';
+		const day = span === 'week' ? `${dayLabel(new Date(at), live.clock)}, ` : '';
+		const gap = gapLimit(samples);
+		const last = samples[samples.length - 1];
+		const covered =
+			last && at <= last.t + gap && at >= samples[0].t - gap && !isInGap(samples, at, gap);
+		const value = covered ? sampleAt(samples, at) : null;
+		return `${day}${clockTime(at)} Uhr: ${value === null ? 'kein Wert' : `${Math.round(value)} mg/dL`}`;
+	});
 	const active = $derived.by(() => {
-		if (scrub === null) return null;
+		if (scrub === null) return markedLog?.id ?? null;
 		let id: number | null = null;
 		let nearest = 20 * MINUTE;
 		for (const log of groups.flatMap((group) => group.logs)) {
@@ -158,6 +164,19 @@
 		return () => (outdated = true);
 	});
 
+	$effect(() => {
+		if (scrub !== null) markedId = null;
+	});
+
+	function mark(log: LogEntry) {
+		markedId = markedId === log.id ? null : log.id;
+	}
+
+	function page(step: number) {
+		markedId = null;
+		offset += step;
+	}
+
 	function edit(log: LogEntry) {
 		selected = log;
 		shell.open('Eintrag', editor);
@@ -171,6 +190,7 @@
 	}
 
 	function selectSpan(next: Span) {
+		markedId = null;
 		span = next;
 		offset = 0;
 	}
@@ -185,14 +205,19 @@
 	{/if}
 {/snippet}
 
-<Page title="Verlauf">
-	<Segments label="Zeitraum" options={SPANS} value={span} onselect={selectSpan} />
+{#snippet spans()}
+	<div class="spans">
+		<Segments label="Zeitraum" options={SPANS} value={span} onselect={selectSpan} />
+	</div>
+{/snippet}
+
+{#snippet chart()}
 	<div class="pager">
-		<button type="button" aria-label="Zurückblättern" onclick={() => offset++}>
+		<button type="button" aria-label="Zurückblättern" onclick={() => page(1)}>
 			<Icon name="back" />
 		</button>
 		<p aria-live="polite">{reading || label}</p>
-		<button type="button" aria-label="Vorblättern" disabled={offset === 0} onclick={() => offset--}>
+		<button type="button" aria-label="Vorblättern" disabled={offset === 0} onclick={() => page(-1)}>
 			<Icon name="next" />
 		</button>
 	</div>
@@ -209,11 +234,15 @@
 			ahead={0}
 			{windows}
 			compare={today && showForecasts ? forecasts : []}
+			marked={markedAt}
 			valueText={reading || label}
 			bind:scrub
 		/>
 		{#if !loading && !error && samples.length === 0}<p>Keine Werte in diesem Zeitraum</p>{/if}
 	</div>
+{/snippet}
+
+<Page title="Verlauf" action={spans} top={chart}>
 	{#if error}
 		<p class="c-error" role="alert">{error}</p>
 		<button class="c-secondary" type="button" onclick={load}>Erneut versuchen</button>
@@ -238,18 +267,23 @@
 		{/each}
 	</div>
 
-	<LogList {groups} {active} onselect={edit} />
+	<LogList {groups} {active} marked={markedId} onmark={mark} onopen={edit} />
 	{#if !loading && !error && groups.length === 0}
 		<p class="c-hint">Keine Einträge in diesem Zeitraum</p>
 	{/if}
 </Page>
 
 <style>
+	.spans {
+		width: 164px;
+		margin-right: -8px;
+	}
+
 	.pager {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		margin: 4px -14px 0;
+		margin: 0 -14px;
 	}
 
 	.pager button {
@@ -274,9 +308,9 @@
 	.curve {
 		display: flex;
 		position: relative;
-		height: 240px;
+		height: clamp(160px, 27svh, 260px);
 		flex-direction: column;
-		margin: 0 -24px 20px;
+		margin: 0 -24px 8px;
 		transition: opacity 0.25s;
 	}
 

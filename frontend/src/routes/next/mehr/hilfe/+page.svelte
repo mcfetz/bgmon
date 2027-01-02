@@ -45,7 +45,10 @@
 				Unter der Kurve kannst du nach Einträgen filtern. Ziehst du über die Kurve, wird der nächste
 				Eintrag markiert.
 			</p>
-			<p class="c-hint">Tippe auf einen Eintrag, um ihn zu ändern oder zu löschen.</p>
+			<p class="c-hint">
+				Tippe auf einen Eintrag, um seinen Zeitpunkt in der Kurve zu sehen. Über „Bearbeiten“
+				änderst oder löschst du ihn.
+			</p>
 		</details>
 
 		<details>

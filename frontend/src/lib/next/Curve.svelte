@@ -31,6 +31,7 @@
 		ahead: aheadMs = HOUR,
 		windows = [],
 		compare = [],
+		marked = null,
 		valueText,
 		scrub = $bindable(null)
 	}: {
@@ -48,6 +49,8 @@
 		windows?: readonly { from: number; to: number }[];
 		/** Zweite, gestrichelte Linie, z. B. fruehere Prognosen. */
 		compare?: readonly Sample[];
+		/** Zeitpunkt, der markiert ist, solange niemand auf der Kurve zieht. */
+		marked?: number | null;
 		valueText: string;
 		scrub?: number | null;
 	} = $props();
@@ -206,11 +209,12 @@
 		return placed;
 	});
 
+	const at = $derived(scrub ?? marked);
 	const pin = $derived.by((): Point | null => {
-		if (scrub === null) return null;
+		if (at === null) return null;
 		const last = samples[samples.length - 1];
-		const line = last && scrub > last.t && forecast.length ? forecast : samples;
-		return [x(scrub), y(sampleAt(line, scrub) ?? 100)];
+		const line = last && at > last.t && forecast.length ? forecast : samples;
+		return [x(at), y(sampleAt(line, at) ?? 100)];
 	});
 	const dot = $derived(pin ?? head);
 
@@ -230,7 +234,7 @@
 		const step = { ArrowLeft: -5, ArrowRight: 5 }[event.key];
 		if (step) {
 			event.preventDefault();
-			scrubTo((scrub ?? samples[samples.length - 1]?.t ?? now) + step * MINUTE);
+			scrubTo((at ?? samples[samples.length - 1]?.t ?? now) + step * MINUTE);
 		} else if (event.key === 'Escape') scrub = null;
 	}
 </script>
@@ -246,9 +250,7 @@
 	aria-label="Zeitpunkt auf der Kurve"
 	aria-valuemin={0}
 	aria-valuemax={100}
-	aria-valuenow={scrub === null
-		? 100
-		: Math.round(((scrub - left) / (span.current + aheadMs)) * 100)}
+	aria-valuenow={at === null ? 100 : Math.round(((at - left) / (span.current + aheadMs)) * 100)}
 	aria-valuetext={valueText}
 	onpointerdown={(event) => {
 		event.currentTarget.setPointerCapture(event.pointerId);

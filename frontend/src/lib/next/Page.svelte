@@ -6,8 +6,16 @@
 		title,
 		back,
 		action,
+		top,
 		children
-	}: { title: string; back?: string; action?: Snippet; children: Snippet } = $props();
+	}: {
+		title: string;
+		back?: string;
+		action?: Snippet;
+		/** Bleibt beim Scrollen stehen. */
+		top?: Snippet;
+		children: Snippet;
+	} = $props();
 </script>
 
 <svelte:head><title>{title}, bgmon</title></svelte:head>
@@ -19,6 +27,7 @@
 	<h1>{title}</h1>
 	{@render action?.()}
 </header>
+{#if top}<div class="top">{@render top()}</div>{/if}
 <div class="scroll">{@render children()}</div>
 
 <style>
@@ -45,6 +54,12 @@
 		height: 44px;
 		place-items: center;
 		margin-left: -14px;
+	}
+
+	.top {
+		flex: none;
+		padding: 0 24px;
+		border-bottom: 1px solid var(--line);
 	}
 
 	.scroll {
