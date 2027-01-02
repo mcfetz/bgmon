@@ -1,0 +1,44 @@
+name: Docker Next
+
+# Parallel-Deployment der neuen Oberflaeche: eigenes Image-Tag (:next) und eigener Stack
+# (bgmon-next, Port 5004). Die Produktion (:latest, Stack bgmon) bleibt unberuehrt.
+
+on:
+  push:
+    branches: [feat/frontend-next]
+
+env:
+  REGISTRY: git.familie-heise.de
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Registry-Login
+        run: |
+          echo "${{ secrets.REGISTRY_TOKEN }}" \
+            | docker login "${{ env.REGISTRY }}" -u "${{ github.actor }}" --password-stdin
+
+      - name: Build und Push
+        run: |
+          set -euo pipefail
+          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:next"
+          docker build \
+            --build-arg "BGMON_VERSION=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t "${IMAGE}" \
+            .
+          docker push "${IMAGE}"
+
+      - name: Deploy nach Portainer
+        env:
+          PORTAINER_URL: ${{ secrets.PORTAINER_URL }}
+          PORTAINER_API_KEY: ${{ secrets.PORTAINER_API_KEY }}
+        run: python3 deploy/deploy_next.py
+
+      - name: Registry-Logout
+        if: always()
+        run: docker logout "${{ env.REGISTRY }}" || true

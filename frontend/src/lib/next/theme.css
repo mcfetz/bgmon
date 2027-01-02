@@ -1,0 +1,112 @@
+@property --zone {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #1b8f61;
+}
+
+.nx {
+	--ok: #1b8f61;
+	--high: #c07d00;
+	--low: #dd5a17;
+	--peak: #c9252b;
+	--still: #7b8380;
+	--paper-base: #fbfcfb;
+	--ink-base: #101614;
+	--zone: var(--ok);
+	--paper: color-mix(in oklab, var(--zone) 6%, var(--paper-base));
+	--ink: color-mix(in oklab, var(--zone) 10%, var(--ink-base));
+	--muted: color-mix(in oklab, var(--ink) 66%, var(--paper));
+	--line: color-mix(in oklab, var(--ink) 14%, transparent);
+	--press: color-mix(in oklab, var(--ink) 8%, transparent);
+	--spring: cubic-bezier(0.22, 1.12, 0.36, 1);
+	--glide: cubic-bezier(0.3, 0.75, 0.2, 1);
+	color-scheme: light;
+	color: var(--ink);
+	font-family:
+		-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+	line-height: 1.3;
+	transition: --zone 0.8s ease;
+}
+
+:root[data-theme='dark'] .nx {
+	--ok: #4fce97;
+	--high: #efb63c;
+	--low: #ff8b4f;
+	--peak: #ff6a63;
+	--still: #8b9491;
+	--paper-base: #0b0e0d;
+	--ink-base: #f4f7f5;
+	color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) .nx {
+		--ok: #4fce97;
+		--high: #efb63c;
+		--low: #ff8b4f;
+		--peak: #ff6a63;
+		--still: #8b9491;
+		--paper-base: #0b0e0d;
+		--ink-base: #f4f7f5;
+		color-scheme: dark;
+	}
+}
+
+.nx[data-zone='high'] {
+	--zone: var(--high);
+}
+
+.nx[data-zone='low'] {
+	--zone: var(--low);
+}
+
+.nx[data-zone='peak'] {
+	--zone: var(--peak);
+}
+
+.nx[data-zone='still'] {
+	--zone: var(--still);
+}
+
+:root .nx.nx[data-zone='crit'] {
+	--ok: #fff;
+	--high: #fff;
+	--low: #fff;
+	--peak: #fff;
+	--zone: #fff;
+	--paper: #c1232a;
+	--ink: #fff;
+	--muted: rgb(255 255 255 / 0.86);
+	--line: rgb(255 255 255 / 0.3);
+	--press: rgb(255 255 255 / 0.16);
+	transition: none;
+}
+
+.nx :where(button, input, textarea) {
+	padding: 0;
+	border: 0;
+	border-radius: 18px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.nx svg {
+	display: block;
+}
+
+.nx :focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.nx,
+	.nx *,
+	.nx *::before,
+	.nx *::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}

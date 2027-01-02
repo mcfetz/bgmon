@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { buildLogEntries, draftHasValue, type DraftValue, type LogDraft } from './logDraft.js';
+import {
+	buildLogEntries,
+	correctionInsulin,
+	draftHasValue,
+	mealInsulin,
+	withoutSaved,
+	type DraftValue,
+	type LogDraft
+} from './logDraft.js';
 
 const AT = '2027-01-02T14:21:00.000Z';
 const empty = (): DraftValue => ({ value: '', correctionValue: '', notes: '' });
@@ -50,5 +58,40 @@ describe('draftHasValue', () => {
 	it('counts a correction only for insulin', () => {
 		expect(draftHasValue('insulin', { ...empty(), correctionValue: 1 })).toBe(true);
 		expect(draftHasValue('basal', { ...empty(), correctionValue: 1 })).toBe(false);
+	});
+});
+
+describe('withoutSaved', () => {
+	it('drops only what the server already has, so a retry does not duplicate', () => {
+		const full = draft({
+			carbs: { value: 4 },
+			insulin: { value: 5, correctionValue: 1 },
+			basal: { value: 12 }
+		});
+		const rest = withoutSaved(full, buildLogEntries(full, AT, 200), 2);
+
+		expect(buildLogEntries(rest, AT, 200).map((e) => [e.entry_type, e.value])).toEqual([
+			['basal', 12],
+			['insulin', 1]
+		]);
+	});
+});
+
+describe('insulin suggestions', () => {
+	it('rounds the meal dose to half units', () => {
+		expect(mealInsulin(4.5, 1.2)).toBe(5.5);
+		expect(mealInsulin('', 1)).toBeNull();
+		expect(mealInsulin(4, null)).toBeNull();
+	});
+
+	it('suggests the correction that is left after the entered dose', () => {
+		expect(correctionInsulin(214, 50, 4, 4)).toBe(2.5);
+		expect(correctionInsulin(214, 50, 4, 5)).toBe(1.5);
+		expect(correctionInsulin(214, 50, null, 9)).toBe(0);
+	});
+
+	it('stays silent without a current value or at target', () => {
+		expect(correctionInsulin(null, 50, 4, '')).toBeNull();
+		expect(correctionInsulin(100, 50, null, '')).toBeNull();
 	});
 });
