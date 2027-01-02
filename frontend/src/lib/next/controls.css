@@ -1,0 +1,171 @@
+/* Bausteine fuer Listen und Formulare. Nur diese Klassen verwenden, nichts Eigenes erfinden. */
+.nx .c-group {
+	margin-bottom: 28px;
+}
+
+.nx .c-group > h2 {
+	padding-bottom: 8px;
+	color: var(--muted);
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.nx .c-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	min-height: 54px;
+	gap: 14px;
+	padding: 8px 0;
+	border-top: 1px solid var(--line);
+	border-radius: 0;
+	color: var(--ink);
+	font-size: 17px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 500;
+	text-align: left;
+}
+
+.nx .c-row > :first-child {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.nx .c-row small {
+	display: block;
+	color: var(--muted);
+	font-size: 14px;
+	font-weight: 450;
+}
+
+.nx .c-value {
+	color: var(--muted);
+	font-weight: 450;
+	text-align: right;
+}
+
+.nx .c-field {
+	display: block;
+	padding: 10px 0 14px;
+	border-top: 1px solid var(--line);
+	color: var(--muted);
+	font-size: 14px;
+}
+
+.nx .c-field input,
+.nx .c-field select,
+.nx .c-field textarea {
+	display: block;
+	width: 100%;
+	min-height: 44px;
+	border-radius: 0;
+	color: var(--ink);
+	font-size: 17px;
+	font-weight: 550;
+	font-variant-numeric: tabular-nums;
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+.nx .c-field select {
+	border: 0;
+	background: var(--paper);
+	font-family: inherit;
+}
+
+.nx .c-field :is(input, select, textarea):focus-visible {
+	outline: none;
+	box-shadow: inset 0 -2px var(--ink);
+}
+
+.nx .c-field small,
+.nx .c-hint {
+	display: block;
+	color: var(--muted);
+	font-size: 14px;
+	line-height: 1.45;
+}
+
+.nx .c-hint {
+	padding: 10px 0;
+}
+
+.nx .c-error {
+	padding: 12px 0;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.nx .c-switch {
+	position: relative;
+	flex: none;
+	width: 52px;
+	height: 32px;
+	margin: 0;
+	appearance: none;
+	border-radius: 16px;
+	background: var(--line);
+	cursor: pointer;
+	transition: background 0.25s;
+}
+
+.nx .c-switch::after {
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 26px;
+	height: 26px;
+	border-radius: 50%;
+	background: var(--paper);
+	content: '';
+	transition: transform 0.35s var(--spring);
+}
+
+.nx .c-switch:checked {
+	background: var(--ink);
+}
+
+.nx .c-switch:checked::after {
+	transform: translateX(20px);
+}
+
+.nx .c-primary,
+.nx .c-secondary,
+.nx .c-danger {
+	display: grid;
+	width: 100%;
+	height: 54px;
+	place-items: center;
+	margin-top: 12px;
+	border-radius: 27px;
+	font-size: 17px;
+	font-weight: 600;
+	transition:
+		opacity 0.2s,
+		transform 0.3s var(--spring);
+}
+
+.nx .c-primary {
+	background: var(--accent, var(--ink));
+	color: var(--accent-ink, var(--paper));
+}
+
+.nx .c-secondary {
+	background: var(--press);
+	color: var(--ink);
+}
+
+.nx .c-danger {
+	background: var(--press);
+	color: var(--peak);
+}
+
+.nx :is(.c-primary, .c-secondary, .c-danger):active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+.nx :is(.c-primary, .c-secondary, .c-danger):disabled {
+	opacity: 0.4;
+}

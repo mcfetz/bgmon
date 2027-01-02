@@ -28,6 +28,9 @@
 		now,
 		hours,
 		below = 0,
+		ahead: aheadMs = HOUR,
+		windows = [],
+		compare = [],
 		valueText,
 		scrub = $bindable(null)
 	}: {
@@ -39,11 +42,16 @@
 		now: number;
 		hours: number;
 		below?: number;
+		/** Platz rechts von `now`. Fuer feste Zeitfenster 0 setzen. */
+		ahead?: number;
+		/** Wirkfenster von Insulin als Balken am unteren Rand. */
+		windows?: readonly { from: number; to: number }[];
+		/** Zweite, gestrichelte Linie, z. B. fruehere Prognosen. */
+		compare?: readonly Sample[];
 		valueText: string;
 		scrub?: number | null;
 	} = $props();
 
-	const AHEAD = HOUR;
 	const AXIS = 46;
 	const LOWEST = 40;
 	const STEPS = [0, 15, 30, 45, 60];
@@ -115,7 +123,7 @@
 	const base = $derived(Math.max(60, height - AXIS));
 	const full = $derived(height + below);
 	const left = $derived(time.current - span.current);
-	const x = $derived((t: number) => ((t - left) / (span.current + AHEAD)) * width);
+	const x = $derived((t: number) => ((t - left) / (span.current + aheadMs)) * width);
 	const y = $derived((v: number) => 8 + ((top.current - v) / (top.current - LOWEST)) * (base - 8));
 
 	const maxGap = $derived(gapLimit(samples));
@@ -152,6 +160,15 @@
 		};
 	});
 
+	const weekday = (t: number) => new Date(t).toLocaleDateString('de-DE', { weekday: 'short' });
+
+	const compared = $derived(
+		splitGaps(
+			compare.filter((s) => s.t >= left),
+			20 * MINUTE
+		).map((part) => smoothPath(part.map((s): Point => [x(s.t), y(s.v)])))
+	);
+
 	const ticks = $derived.by(() => {
 		const step =
 			span.current <= 4 * HOUR
@@ -160,9 +177,11 @@
 					? 2
 					: span.current <= 14 * HOUR
 						? 3
-						: 6;
-		return hourTicks(left, time.current + AHEAD, step)
-			.map((t) => ({ t, x: x(t) }))
+						: span.current <= 48 * HOUR
+							? 6
+							: 24;
+		return hourTicks(left, time.current + aheadMs, step)
+			.map((t) => ({ t, x: x(t), text: step === 24 ? weekday(t) : clockTime(t) }))
 			.filter((tick) => tick.x > 24 && tick.x < width - 24);
 	});
 
@@ -204,7 +223,7 @@
 
 	function scrubToPointer(event: PointerEvent & { currentTarget: HTMLElement }) {
 		const box = event.currentTarget.getBoundingClientRect();
-		scrubTo(left + ((event.clientX - box.left) / box.width) * (span.current + AHEAD));
+		scrubTo(left + ((event.clientX - box.left) / box.width) * (span.current + aheadMs));
 	}
 
 	function onkeydown(event: KeyboardEvent) {
@@ -219,6 +238,7 @@
 <div
 	class="chart"
 	class:plain={zone === 'crit' || zone === 'still'}
+	class:fixed={aheadMs === 0}
 	bind:clientWidth={width}
 	bind:clientHeight={height}
 	role="slider"
@@ -226,7 +246,9 @@
 	aria-label="Zeitpunkt auf der Kurve"
 	aria-valuemin={0}
 	aria-valuemax={100}
-	aria-valuenow={scrub === null ? 100 : Math.round(((scrub - left) / (span.current + AHEAD)) * 100)}
+	aria-valuenow={scrub === null
+		? 100
+		: Math.round(((scrub - left) / (span.current + aheadMs)) * 100)}
 	aria-valuetext={valueText}
 	onpointerdown={(event) => {
 		event.currentTarget.setPointerCapture(event.pointerId);
@@ -277,9 +299,22 @@
 				<text x={width - 12} y={y(limit) - 6} text-anchor="end">{limit}</text>
 			{/each}
 			{#each ticks as tick (tick.t)}
-				<text x={tick.x} y={base + 41} text-anchor="middle">{clockTime(tick.t)}</text>
+				<text x={tick.x} y={base + 41} text-anchor="middle">{tick.text}</text>
 			{/each}
 
+			{#each windows as w (w.from)}
+				<rect
+					class="window"
+					x={x(w.from)}
+					y={base - 2}
+					width={Math.max(0, x(w.to) - x(w.from))}
+					height="6"
+					rx="3"
+				/>
+			{/each}
+			{#each compared as d, index (index)}
+				<path class="compare" {d} />
+			{/each}
 			{#if future}
 				<path class="future" d={future.line} opacity={aheadOpacity.current} />
 			{/if}
@@ -300,8 +335,10 @@
 			{#if pin}
 				<line class="needle" x1={pin[0]} x2={pin[0]} y1="0" y2={base + 6} />
 			{/if}
-			<circle class="halo" cx={dot[0]} cy={dot[1]} r="15" />
-			<circle class="core" cx={dot[0]} cy={dot[1]} r="8" />
+			{#if pin || aheadMs > 0}
+				<circle class="halo" cx={dot[0]} cy={dot[1]} r="15" />
+				<circle class="core" cx={dot[0]} cy={dot[1]} r="8" />
+			{/if}
 		</svg>
 	{/if}
 </div>
@@ -354,6 +391,19 @@
 		stroke-dasharray: 0.1 7;
 	}
 
+	.window {
+		fill: var(--ink);
+		opacity: 0.16;
+	}
+
+	.compare {
+		fill: none;
+		stroke: var(--muted);
+		stroke-dasharray: 5 5;
+		stroke-linecap: round;
+		stroke-width: 1.75;
+	}
+
 	.mark {
 		animation: pop 0.6s var(--spring);
 	}
@@ -392,6 +442,7 @@
 		stroke-width: 3;
 	}
 
+	.fixed .halo,
 	:global([data-zone='still']) .halo {
 		animation: none;
 		opacity: 0;

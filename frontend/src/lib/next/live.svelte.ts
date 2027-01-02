@@ -111,6 +111,13 @@ export class Live {
 		};
 	}
 
+	/** Nach geaenderten Einstellungen: laedt auch Grenzwerte und Profile neu. */
+	reload(): void {
+		this.#dayLoadedAt = 0;
+		void this.refresh();
+		void this.#loadProfiles().catch(() => {});
+	}
+
 	refresh(): Promise<void> {
 		this.#refreshing ??= this.#load().finally(() => (this.#refreshing = null));
 		return this.#refreshing;

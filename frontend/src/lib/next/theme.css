@@ -64,6 +64,10 @@
 	--zone: var(--peak);
 }
 
+.nx[data-zone='calm'] {
+	--zone: var(--still);
+}
+
 .nx[data-zone='still'] {
 	--zone: var(--still);
 }
@@ -90,6 +94,15 @@
 	color: inherit;
 	font: inherit;
 	-webkit-tap-highlight-color: transparent;
+}
+
+.nx :where(h1, h2, h3, p) {
+	margin: 0;
+}
+
+.nx :where(a) {
+	color: inherit;
+	text-decoration: none;
 }
 
 .nx svg {
