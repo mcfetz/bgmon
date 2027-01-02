@@ -9,19 +9,33 @@
 		isInGap,
 		isOwnEntry,
 		marksFrom,
+		MINUTE,
 		sampleAt,
 		type Sample
 	} from '#lib/next/glucose.js';
-	import { dayLabel, rangeLabel, rangeOf, type Span } from '#lib/next/history.js';
+	import {
+		dayLabel,
+		DEFAULT_FILTERS,
+		FILTER_LABEL,
+		groupByDay,
+		rangeLabel,
+		rangeOf,
+		type Filters,
+		type Span
+	} from '#lib/next/history.js';
 	import Icon from '#lib/next/Icon.svelte';
+	import LogList from '#lib/next/LogList.svelte';
 	import Page from '#lib/next/Page.svelte';
 	import Segments from '#lib/next/Segments.svelte';
 	import { getShell } from '#lib/next/shell.svelte.js';
+	import { pendingLogEntries, sortLogsByCreatedAtDesc } from '#lib/stores/pendingLogs.js';
 
 	const SPANS: { value: Span; text: string }[] = [
 		{ value: 'day', text: 'Tag' },
 		{ value: 'week', text: 'Woche' }
 	];
+
+	const FILTERS = Object.keys(FILTER_LABEL) as (keyof Filters)[];
 
 	const shell = getShell();
 	const live = shell.live;
@@ -33,6 +47,7 @@
 	let loading = $state(true);
 	let error = $state('');
 	let scrub = $state<number | null>(null);
+	let filters = $state<Filters>({ ...DEFAULT_FILTERS });
 	let request = 0;
 
 	const range = $derived(rangeOf(span, offset, live.clock));
@@ -46,6 +61,35 @@
 		const day = span === 'week' ? `${dayLabel(new Date(scrub), live.clock)}, ` : '';
 		const text = value === null ? 'kein Wert' : `${Math.round(value)} mg/dL`;
 		return `${day}${clockTime(scrub)} Uhr: ${text}`;
+	});
+
+	const groups = $derived.by(() => {
+		const from = range.start.getTime();
+		const within = (log: LogEntry, to: Date) => {
+			const t = new Date(log.created_at).getTime();
+			return t >= from && t <= to.getTime();
+		};
+		return groupByDay(
+			sortLogsByCreatedAtDesc([
+				...logs.filter((log) => within(log, range.full)),
+				...$pendingLogEntries.filter((log) => within(log, range.end))
+			]),
+			filters,
+			live.clock
+		);
+	});
+	const active = $derived.by(() => {
+		if (scrub === null) return null;
+		let id: number | null = null;
+		let nearest = 20 * MINUTE;
+		for (const log of groups.flatMap((group) => group.logs)) {
+			const distance = Math.abs(new Date(log.created_at).getTime() - scrub);
+			if (distance <= nearest) {
+				id = log.id;
+				nearest = distance;
+			}
+		}
+		return id;
 	});
 
 	/** Antworten eines inzwischen verlassenen Zeitraums werden verworfen. */
@@ -114,6 +158,23 @@
 		<p class="c-error" role="alert">{error}</p>
 		<button class="c-secondary" type="button" onclick={load}>Erneut versuchen</button>
 	{/if}
+
+	<div class="filters" role="group" aria-label="Einträge filtern">
+		{#each FILTERS as type (type)}
+			<button
+				type="button"
+				aria-pressed={filters[type]}
+				onclick={() => (filters[type] = !filters[type])}
+			>
+				{FILTER_LABEL[type]}
+			</button>
+		{/each}
+	</div>
+
+	<LogList {groups} {active} onselect={() => {}} />
+	{#if !loading && !error && groups.length === 0}
+		<p class="c-hint">Keine Einträge in diesem Zeitraum</p>
+	{/if}
 </Page>
 
 <style>
@@ -161,5 +222,31 @@
 		inset: 90px 0 auto;
 		color: var(--muted);
 		text-align: center;
+	}
+
+	.filters {
+		display: flex;
+		gap: 3px;
+		margin: 0 -18px 20px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+
+	.filters button {
+		flex: 1 0 auto;
+		min-width: 44px;
+		height: 44px;
+		padding: 0 4px;
+		color: var(--muted);
+		font-size: 13px;
+		font-weight: 600;
+		transition:
+			color 0.25s,
+			background 0.25s;
+	}
+
+	.filters button[aria-pressed='true'] {
+		background: var(--press);
+		color: var(--ink);
 	}
 </style>
