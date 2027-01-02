@@ -32,9 +32,14 @@
 	}
 
 	onMount(() => {
+		const system = matchMedia('(prefers-color-scheme: dark)');
 		readTheme();
 		window.addEventListener(THEME_EVENT, readTheme);
-		return () => window.removeEventListener(THEME_EVENT, readTheme);
+		system.addEventListener('change', readTheme);
+		return () => {
+			window.removeEventListener(THEME_EVENT, readTheme);
+			system.removeEventListener('change', readTheme);
+		};
 	});
 	onMount(() => live.start(() => goto(`/login?next=${encodeURIComponent(page.url.pathname)}`)));
 	afterNavigate(shell.close);

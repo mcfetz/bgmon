@@ -1,5 +1,5 @@
 import type { LogEntry, LogEntryType, LogEntryUpdate } from '#lib/api/log.js';
-import { HOUR } from './glucose.js';
+import { decimal, HOUR } from './glucose.js';
 
 export type Span = 'day' | 'week';
 
@@ -133,7 +133,7 @@ export function editChanges(
 		if (log.entry_type !== 'carbs' && !Number.isInteger(value * 2)) {
 			return { error: 'Insulin geht nur in 0,5er-Schritten.' };
 		}
-		if (value !== log.value) changes.value = value;
+		if (value !== log.value && form.value.trim() !== decimal(log.value)) changes.value = value;
 	}
 
 	const notes = form.notes.trim();

@@ -90,6 +90,7 @@
 			return;
 		}
 		snooze = next;
+		localStorage.setItem('bgmon_snooze_default', String(next));
 		shell.say('Gespeichert');
 	}
 
