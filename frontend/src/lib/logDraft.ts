@@ -62,3 +62,43 @@ export function buildLogEntries(
 
 	return entries;
 }
+
+export function emptyDraft(): LogDraft {
+	const blank = (): DraftValue => ({ value: '', correctionValue: '', notes: '' });
+	return { carbs: blank(), insulin: blank(), basal: blank(), note: blank() };
+}
+
+export function withoutSaved(
+	draft: LogDraft,
+	entries: readonly { entry_type: string }[],
+	saved: number
+): LogDraft {
+	const correctionIndex = hasCorrection(draft.insulin) ? entries.length - 1 : -1;
+	const next = structuredClone(draft);
+	entries.slice(0, saved).forEach((entry, index) => {
+		if (index === correctionIndex) {
+			next.insulin.correctionValue = '';
+			return;
+		}
+		next[entry.entry_type].value = '';
+		next[entry.entry_type].notes = '';
+	});
+	return next;
+}
+
+export function mealInsulin(ke: number | '', carbFactor: number | null): number | null {
+	if (ke === '' || ke <= 0 || carbFactor === null) return null;
+	return Math.round(ke * carbFactor * 2) / 2;
+}
+
+export function correctionInsulin(
+	currentBg: number | null,
+	correctionFactor: number,
+	mealSuggestion: number | null,
+	mealDose: number | ''
+): number | null {
+	if (currentBg === null || correctionFactor <= 0 || currentBg <= TARGET_BG) return null;
+	const correction = Math.round(((currentBg - TARGET_BG) / correctionFactor) * 2) / 2;
+	const total = (mealSuggestion ?? 0) + correction;
+	return Math.max(0, Math.round((total - (mealDose === '' ? 0 : mealDose)) * 2) / 2);
+}

@@ -1,0 +1,53 @@
+# Parallel-Stack "bgmon-next": die neue Oberflaeche neben der Produktion testen.
+#
+# Nur die Web-App, gegen dieselbe Datenbank wie die Produktion: Eintraege landen im echten
+# Logbuch. Bewusst nicht dabei:
+#   - kein Scheduler: Alarme, Libre-Abruf und Anrufe macht allein der Stack "bgmon"
+#   - kein `flask db upgrade`: das Schema gehoert der Produktion
+#   - keine Twilio-, Libre- und VAPID-Zugaenge: von hier geht kein Anruf und kein Push raus
+#   - ML-Modelle nur lesend
+#
+# Nach dem Umschalten der Oberflaeche auf main wird dieser Stack wieder entfernt.
+version: "3.9"
+
+services:
+  app:
+    image: git.familie-heise.de/daniel/bgmon:next
+    command: ["gunicorn", "-c", "gunicorn.conf.py", "--workers", "1", "bgmon_api.app:app"]
+    environment:
+      BGMON_DISABLE_SCHEDULER: "true"
+      BGMON_DATABASE_URL: ${BGMON_DATABASE_URL}
+      BGMON_SECRET_KEY: ${BGMON_SECRET_KEY}
+      BGMON_PUBLIC_BASE_URL: ${BGMON_PUBLIC_BASE_URL}
+      BGMON_LLM_BASE_URL: ${BGMON_LLM_BASE_URL}
+      BGMON_LLM_API_KEY: ${BGMON_LLM_API_KEY}
+      BGMON_LLM_MODEL: ${BGMON_LLM_MODEL}
+      BGMON_ML_ENABLED: ${BGMON_ML_ENABLED}
+      BGMON_ML_MODEL_PATH: ${BGMON_ML_MODEL_PATH}
+      BGMON_ML_HORIZONS: ${BGMON_ML_HORIZONS}
+    volumes:
+      - /mnt/glusterfs_docker_share/volumes/bgmon_models:/data/ml_models:ro
+    ports:
+      - target: 5000
+        published: 5004
+        protocol: tcp
+        mode: ingress
+    networks:
+      - bgmon
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 30s
+      retries: 3
+      start_period: 40s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.app.bgmon == 1
+      restart_policy:
+        condition: any
+
+networks:
+  bgmon:
+    external: true
