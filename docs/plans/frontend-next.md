@@ -5,7 +5,7 @@ Für ein Coding-Modell, das das Projekt nicht kennt. Jede Aufgabe ist einzeln um
 
 **Stand 2. Januar 2027:** Alle Aufgaben außer U1 sind umgesetzt. Die Beschreibungen bleiben als Referenz für das erwartete Verhalten.
 
-**Modelle:** Claude direkt von Anthropic über die `claude`-CLI, nicht über opencode.
+**Modelle:** Claude über den Hermes-Provider `anthropic` (`hermes -p dev chat -m sonnet` oder `-m haiku`), nicht über OpenRouter oder opencode.
 
 ## 1. Feste Regeln
 
