@@ -1,11 +1,8 @@
 <script lang="ts">
 	import { createLog, fetchCarbFactor, fetchLogs, fetchGlobalSettings } from '#lib/api/log.js';
 	import { apiFetch } from '#lib/auth.js';
-	import {
-		createPendingLogInputs,
-		queuePendingLogEntries,
-		type PendingLogInput
-	} from '#lib/stores/pendingLogs.js';
+	import { buildLogEntries, draftHasValue, TARGET_BG, type LogDraft } from '#lib/logDraft.js';
+	import { createPendingLogInputs, queuePendingLogEntries } from '#lib/stores/pendingLogs.js';
 
 	let {
 		onsaved,
@@ -16,9 +13,7 @@
 	let activeTab = $state<'carbs' | 'insulin' | 'basal' | 'note'>('carbs');
 
 	// Per-tab persisted state (only what user explicitly entered)
-	let tabValues = $state<
-		Record<string, { value: number | ''; correctionValue: number | ''; notes: string }>
-	>({
+	let tabValues = $state<LogDraft>({
 		carbs: { value: '', correctionValue: '', notes: '' },
 		insulin: { value: '', correctionValue: '', notes: '' },
 		basal: { value: '', correctionValue: '', notes: '' },
@@ -34,7 +29,6 @@
 	let carbFactor = $state<number | null>(null);
 	// Correction factor for correction dose
 	let correctionFactor = $state<number>(50);
-	const TARGET_BG = 100;
 
 	let value = $state<number | ''>('');
 	let correctionValue = $state<number | ''>('');
@@ -234,27 +228,13 @@
 		error = '';
 	}
 
-	function _tabHasValue(
-		type: string,
-		t: { value: number | ''; correctionValue: number | ''; notes: string }
-	): boolean {
-		if (type === 'note') return t.notes.trim() !== '';
-		if (type === 'insulin') {
-			return (
-				(t.value !== '' && t.value !== 0) ||
-				(t.correctionValue !== '' && Number(t.correctionValue) > 0)
-			);
-		}
-		return t.value !== '' && t.value !== 0;
-	}
-
 	function hasAnyValue(): boolean {
-		return Object.entries(tabValues).some(([type, t]) => _tabHasValue(type, t));
+		return Object.entries(tabValues).some(([type, t]) => draftHasValue(type, t));
 	}
 
 	// Reactive count of entries to save
 	const entriesCount = $derived.by(() => {
-		return Object.entries(tabValues).filter(([type, t]) => _tabHasValue(type, t)).length;
+		return Object.entries(tabValues).filter(([type, t]) => draftHasValue(type, t)).length;
 	});
 
 	// Reactive insulin calculation hint
@@ -268,7 +248,7 @@
 	});
 
 	function countEntriesToSave() {
-		return Object.entries(tabValues).filter(([type, t]) => _tabHasValue(type, t)).length;
+		return Object.entries(tabValues).filter(([type, t]) => draftHasValue(type, t)).length;
 	}
 
 	async function loadLastBasal() {
@@ -416,41 +396,6 @@
 		}, 800);
 	}
 
-	function buildEntriesToPersist(
-		entriesToSave: readonly [
-			string,
-			{ value: number | ''; correctionValue: number | ''; notes: string }
-		][],
-		timestamp: string,
-		hasCorrectionEntry: boolean
-	): Omit<PendingLogInput, 'group_id' | 'sequence'>[] {
-		const entries = entriesToSave
-			.map(([type, data]) => ({
-				entry_type: type as 'carbs' | 'insulin' | 'basal' | 'note',
-				value: type === 'note' ? 0 : Number(data.value),
-				unit: type === 'note' ? '' : units[type],
-				notes: data.notes || null,
-				created_at: timestamp
-			}))
-			.filter(
-				(entry) => !(hasCorrectionEntry && entry.entry_type === 'insulin' && entry.value === 0)
-			);
-
-		if (hasCorrectionEntry) {
-			const correctionNote =
-				currentBg !== null ? `Korrektur: BG ${currentBg} → Ziel ${TARGET_BG}` : 'Korrektur';
-			entries.push({
-				entry_type: 'insulin',
-				value: Number(correctionValue),
-				unit: units.insulin,
-				notes: correctionNote,
-				created_at: timestamp
-			});
-		}
-
-		return entries;
-	}
-
 	function finishSuccessfulSave(successMessage: string) {
 		message = successMessage;
 		onsaved?.();
@@ -471,13 +416,14 @@
 		}
 
 		// Validate all entries to save
-		const toSave = Object.entries(tabValues).filter(([type, t]) => _tabHasValue(type, t));
+		const toSave = Object.entries(tabValues).filter(([type, t]) => draftHasValue(type, t));
 		for (const [type, data] of toSave) {
 			const validationError = validateValue(data.value, type);
 			if (validationError) {
 				error = `${tabLabels[type]}: ${validationError}`;
 				activeTab = type as typeof activeTab;
 				value = data.value;
+				correctionValue = data.correctionValue;
 				notes = data.notes;
 				return;
 			}
@@ -490,8 +436,7 @@
 		const timestamp = getTimestamp();
 		let saved = 0;
 		let lastError: string | undefined;
-		const hasCorrectionEntry = correctionValue !== '' && Number(correctionValue) > 0;
-		const entriesToPersist = buildEntriesToPersist(toSave, timestamp, hasCorrectionEntry);
+		const entriesToPersist = buildLogEntries(tabValues, timestamp, currentBg);
 		const expectedSaveCount = entriesToPersist.length;
 
 		if (typeof navigator !== 'undefined' && !navigator.onLine) {
