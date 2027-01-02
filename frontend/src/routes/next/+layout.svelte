@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { accentStyle, THEME_EVENT } from '#lib/next/accent.js';
 	import EntrySheet from '#lib/next/EntrySheet.svelte';
 	import Icon from '#lib/next/Icon.svelte';
 	import { BASE, HOME } from '#lib/next/paths.js';
@@ -19,6 +20,22 @@
 	const home = $derived(path === HOME);
 	const open = $derived(shell.sheet !== null || shell.entryOpen);
 
+	let accent = $state('');
+
+	function readTheme() {
+		const mode = localStorage.getItem('bgmon_color_mode') || 'auto';
+		const dark =
+			mode === 'dark' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+		accent = accentStyle(
+			localStorage.getItem(dark ? 'bgmon_color_primary_dark' : 'bgmon_color_primary_light')
+		);
+	}
+
+	onMount(() => {
+		readTheme();
+		window.addEventListener(THEME_EVENT, readTheme);
+		return () => window.removeEventListener(THEME_EVENT, readTheme);
+	});
 	onMount(() => live.start(() => goto(`/login?next=${encodeURIComponent(page.url.pathname)}`)));
 	afterNavigate(shell.close);
 
@@ -36,7 +53,12 @@
 	</a>
 {/snippet}
 
-<div class="nx" data-zone={home ? live.zone : 'calm'} class:behind={open}>
+<div
+	class="nx"
+	data-zone={home ? live.zone : 'calm'}
+	class:behind={open}
+	style={live.zone === 'crit' ? undefined : accent}
+>
 	<div class="screen" inert={open}>
 		{#if !home && live.zone === 'crit' && live.last}
 			<a class="crit" href={HOME}>Kritisch tief: {Math.round(live.last.v)} mg/dL</a>
