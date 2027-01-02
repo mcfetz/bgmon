@@ -24,6 +24,7 @@
 		type Span
 	} from '#lib/next/history.js';
 	import Icon from '#lib/next/Icon.svelte';
+	import LogEditor from '#lib/next/LogEditor.svelte';
 	import LogList from '#lib/next/LogList.svelte';
 	import Page from '#lib/next/Page.svelte';
 	import Segments from '#lib/next/Segments.svelte';
@@ -49,6 +50,7 @@
 	let error = $state('');
 	let scrub = $state<number | null>(null);
 	let filters = $state<Filters>({ ...DEFAULT_FILTERS });
+	let selected = $state.raw<LogEntry | null>(null);
 	let latest = 0;
 
 	const waiting = $derived($pendingLogEntries.length);
@@ -124,11 +126,32 @@
 		untrack(() => void load());
 	});
 
+	function edit(log: LogEntry) {
+		selected = log;
+		shell.open('Eintrag', editor);
+	}
+
+	function done(log: LogEntry, message: string) {
+		if (shell.sheet?.content === editor && selected === log) shell.close();
+		shell.say(message);
+		void live.refresh();
+		void load();
+	}
+
 	function selectSpan(next: Span) {
 		span = next;
 		offset = 0;
 	}
 </script>
+
+{#snippet editor()}
+	{#if selected}
+		{@const log = selected}
+		{#key log}
+			<LogEditor {log} onclose={shell.close} ondone={(message) => done(log, message)} />
+		{/key}
+	{/if}
+{/snippet}
 
 <Page title="Verlauf">
 	<Segments label="Zeitraum" options={SPANS} value={span} onselect={selectSpan} />
@@ -174,7 +197,7 @@
 		{/each}
 	</div>
 
-	<LogList {groups} {active} onselect={() => {}} />
+	<LogList {groups} {active} onselect={edit} />
 	{#if !loading && !error && groups.length === 0}
 		<p class="c-hint">Keine Einträge in diesem Zeitraum</p>
 	{/if}
