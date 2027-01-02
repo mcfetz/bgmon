@@ -45,6 +45,45 @@
 				Unter der Kurve kannst du nach Einträgen filtern. Ziehst du über die Kurve, wird der nächste
 				Eintrag markiert.
 			</p>
+			<p class="c-hint">Tippe auf einen Eintrag, um ihn zu ändern oder zu löschen.</p>
+		</details>
+
+		<details>
+			<summary class="c-row"><span>Alarme und Push</span><Icon name="next" size={20} /></summary>
+			<p class="c-hint">
+				Im Profil legst du fest, bei welchen Werten eine Push-Nachricht oder ein Anruf kommt. Mit
+				einer Uhrzeit wird ein Profil von selbst aktiv, zum Beispiel nachts.
+			</p>
+			<p class="c-hint">
+				Push geht auf dem iPhone nur, wenn die App auf dem Home-Bildschirm liegt. Über die Glocke
+				auf der Startseite schaltest du Alarme für eine Weile stumm.
+			</p>
+			<a class="c-row" href="{BASE}/mehr/profile">
+				<span>Profile</span><Icon name="next" size={20} />
+			</a>
+			<a class="c-row" href="{BASE}/mehr/push">
+				<span>Push</span><Icon name="next" size={20} />
+			</a>
+		</details>
+
+		<details>
+			<summary class="c-row"><span>Prognose</span><Icon name="next" size={20} /></summary>
+			<p class="c-hint">
+				Die gepunktete Linie zeigt, wie dein Wert in der nächsten Stunde verlaufen könnte. Der helle
+				Bereich darum ist die Unsicherheit.
+			</p>
+			<p class="c-hint">
+				Das ist nur eine Schätzung. Miss im Zweifel nach. Bei veralteten Werten gibt es keine
+				Prognose.
+			</p>
+		</details>
+
+		<details>
+			<summary class="c-row"><span>Familienansicht</span><Icon name="next" size={20} /></summary>
+			<p class="c-hint">
+				Über einen eigenen Link sehen andere deinen aktuellen Wert, ohne sich anzumelden. Wer den
+				Link hat, sieht die Werte. Gib ihn nur an Menschen weiter, denen du vertraust.
+			</p>
 		</details>
 	</div>
 </Page>

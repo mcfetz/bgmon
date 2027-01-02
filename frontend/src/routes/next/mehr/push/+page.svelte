@@ -70,16 +70,17 @@
 				<p class="c-hint">Push ist auf diesem Server nicht eingerichtet.</p>
 			{:else}
 				<div class="c-row">
-					<span>{active ? 'Eingeschaltet' : 'Ausgeschaltet'}</span>
-					<button
-						class={active ? 'c-secondary' : 'c-primary'}
-						type="button"
-						disabled={busy}
-						onclick={() => toggle()}
-					>
-						{active ? 'Ausschalten' : 'Einschalten'}
-					</button>
+					<span>Push auf diesem Gerät</span>
+					<span class="c-value">{active ? 'Eingeschaltet' : 'Ausgeschaltet'}</span>
 				</div>
+				<button
+					class={active ? 'c-secondary' : 'c-primary'}
+					type="button"
+					disabled={busy}
+					onclick={() => toggle()}
+				>
+					{active ? 'Ausschalten' : 'Einschalten'}
+				</button>
 				{#if active}
 					<button class="c-secondary" type="button" disabled={busy} onclick={() => testPush()}>
 						Testnachricht senden
