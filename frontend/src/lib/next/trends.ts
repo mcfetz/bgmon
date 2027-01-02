@@ -5,7 +5,7 @@ import { decimal } from './glucose.js';
 export const TILE_LABEL: Record<DashboardStatTile, string> = {
 	tir: 'Zeit im Zielbereich',
 	gmi: 'GMI',
-	'min-mean-max': 'Tiefster, mittlerer, höchster Wert',
+	'min-mean-max': 'Tief / Mittel / Hoch',
 	prediction: 'Prognose',
 	'daily-score': 'Tagesscore',
 	streak: 'Serie',

@@ -129,18 +129,15 @@
 						onchange={(event) => setColor(color.key, event.currentTarget.value)}
 					/>
 				</div>
-				<button
-					class="c-secondary"
-					type="button"
-					disabled={!colors[color.key]}
-					onclick={() => setColor(color.key, null)}
-				>
-					Zurücksetzen
-				</button>
+				{#if colors[color.key]}
+					<button class="c-secondary" type="button" onclick={() => setColor(color.key, null)}>
+						Zurücksetzen
+					</button>
+				{/if}
 			{/each}
 		</section>
 		<section class="c-group">
-			<h2>Stummschalten</h2>
+			<h2>Stummschalten (Minuten)</h2>
 			<Segments
 				label="Stummschalten-Standard in Minuten"
 				options={SNOOZE}
